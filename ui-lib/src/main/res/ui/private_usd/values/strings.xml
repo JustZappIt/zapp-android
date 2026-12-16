@@ -133,6 +133,8 @@
     <string name="convert_you_receive">You receive about</string>
     <string name="convert_fees">Conversion fees</string>
     <string name="convert_fees_value">%1$s relayer · %2$s%% Railgun</string>
+    <string name="convert_open_fee" tools:ignore="MissingTranslation">Opening fee</string>
+    <string name="convert_open_fee_value" tools:ignore="MissingTranslation">%1$s, kept by the maker</string>
     <string name="convert_maker_cost" tools:ignore="MissingTranslation">Market maker\'s network cost</string>
     <string name="convert_quote_expires">Quote refreshes in %1$s</string>
     <string name="convert_quote_holds" tools:ignore="MissingTranslation">Quote holds for %1$s</string>
@@ -144,6 +146,8 @@
     <string name="convert_zec_syncing_progress">Your wallet is still syncing (%1$d%%). The rest of your ZEC is available once it catches up.</string>
     <string name="convert_error_maker">The market maker can\'t be reached right now. Try again in a moment.</string>
     <string name="convert_error_maker_cant_fill">The market maker can\'t convert this much right now. Try a smaller amount, or try again later.</string>
+    <string name="convert_error_out_of_range" tools:ignore="MissingTranslation">Each conversion is between 5 and 50 dollars. Change the amount and try again.</string>
+    <string name="convert_error_open_fee" tools:ignore="MissingTranslation">The market maker asks a higher opening fee than Zapp pays. Nothing was sent. Try again later.</string>
     <string name="convert_error_maker_busy" tools:ignore="MissingTranslation">The market maker is busy with other conversions. Try again in a few minutes.</string>
     <string name="convert_error_upgrade_pause" tools:ignore="MissingTranslation">Conversions pause for the hour before the Zcash network upgrade. Try again once it has gone live.</string>
     <string name="convert_error_below_fee" tools:ignore="MissingTranslation">This amount doesn\'t cover the relayer\'s fee. Try a larger amount.</string>
@@ -248,6 +252,7 @@
     <string name="convert_result_maker_refused">The market maker turned the conversion down. Your ZEC never left your wallet.</string>
     <string name="convert_result_maker_unavailable">The market maker isn\'t taking conversions right now. Your ZEC never left your wallet.</string>
     <string name="convert_result_never_opened">The swap never opened on Ethereum. Your ZEC never left your wallet.</string>
+    <string name="convert_result_open_fee_kept" tools:ignore="MissingTranslation">The swap didn\'t go ahead, and your deposit never left your wallet. The maker keeps the %1$s opening fee it asked for opening the swap.</string>
     <string name="convert_result_mismatch">The swap on Ethereum didn\'t match its quote, so Zapp didn\'t send your ZEC.</string>
     <string name="convert_result_window_missed">The swap opened too late to finish safely, so Zapp didn\'t send your ZEC.</string>
     <string name="convert_result_maker_cancelled">The market maker called the swap off before your ZEC was sent. Your ZEC never left your wallet.</string>

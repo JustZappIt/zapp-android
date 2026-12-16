@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import xyz.justzappit.evm.types.Address
 import xyz.justzappit.evm.types.ChainId
+import xyz.justzappit.offramp.p2p.Usdc6
 
 /** A ZecSwap deployment, kept with each reverse swap's record; what's at its default isn't written. */
 @Serializable
@@ -41,6 +42,22 @@ data class SwapDeployment(
      */
     val windows: SwapWindows? = null,
 )
+
+/**
+ * What the makers convert in one swap either way, on both networks: a quote for more or less is refused (zecSwap's
+ * docs, "Swap size limits"). The makers report them only in a refusal's words, so they're pinned here.
+ */
+val SWAP_SIZES: ClosedRange<Usdc6> = Usdc6.ofMicros(MIN_SWAP_MICROS)..Usdc6.ofMicros(MAX_SWAP_MICROS)
+
+private const val MIN_SWAP_MICROS = 5_000_000L
+private const val MAX_SWAP_MICROS = 50_000_000L
+
+/** Throws unless [amount] is one of these sizes, before a quote spends an index on it. */
+internal fun ClosedRange<Usdc6>.requireSize(amount: Usdc6) {
+    if (amount !in this) {
+        throw AtomicSwapBlockedException(AtomicSwapBlock.AMOUNT_OUT_OF_RANGE, "$amount is outside the makers' sizes")
+    }
+}
 
 /** A retired token issuer, as reverse swap records kept before tokens were retired name it. */
 @Serializable

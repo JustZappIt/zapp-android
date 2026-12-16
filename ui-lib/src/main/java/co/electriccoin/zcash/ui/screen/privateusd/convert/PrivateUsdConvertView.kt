@@ -97,6 +97,9 @@ private fun Amount(
                     quote.makerCost?.let {
                         ZappSettlementLedgerRow(stringResource(R.string.convert_maker_cost), it.getValue())
                     },
+                    quote.openFee?.let {
+                        ZappSettlementLedgerRow(stringResource(R.string.convert_open_fee), it.getValue())
+                    },
                 ),
             notice = quote.expiry.getValue(),
         )
@@ -118,6 +121,9 @@ private fun Review(state: PrivateUsdConvertState) {
                     ),
                     quote.makerCost?.let {
                         ZappSettlementLedgerRow(stringResource(R.string.convert_maker_cost), it.getValue())
+                    },
+                    quote.openFee?.let {
+                        ZappSettlementLedgerRow(stringResource(R.string.convert_open_fee), it.getValue())
                     },
                 ),
             notice = quote.expiry.getValue(),

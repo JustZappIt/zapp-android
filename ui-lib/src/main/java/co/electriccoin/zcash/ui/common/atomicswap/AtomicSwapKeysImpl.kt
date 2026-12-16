@@ -10,13 +10,17 @@ import co.electriccoin.zcash.ui.common.usecase.GetWalletSeedBytesUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import xyz.justzappit.atomicswap.AtomicSwap
+import xyz.justzappit.atomicswap.AtomicSwapException
 import xyz.justzappit.atomicswap.Deployment
 import xyz.justzappit.atomicswap.RailgunSeed
 import xyz.justzappit.atomicswap.SwapKey
 import xyz.justzappit.evm.types.Address
 import xyz.justzappit.evm.types.ChainId
+import xyz.justzappit.offramp.atomicswap.AtomicSwapBlock
+import xyz.justzappit.offramp.atomicswap.AtomicSwapBlockedException
 import xyz.justzappit.offramp.atomicswap.AtomicSwapKeys
 import xyz.justzappit.offramp.atomicswap.NoteCommitment
+import xyz.justzappit.offramp.atomicswap.OpenFee
 import xyz.justzappit.offramp.atomicswap.PayoutNote
 import xyz.justzappit.offramp.atomicswap.SwapId
 import xyz.justzappit.offramp.atomicswap.SwapShare
@@ -24,6 +28,7 @@ import xyz.justzappit.offramp.atomicswap.SwapZcashNetwork
 import xyz.justzappit.offramp.atomicswap.UserAcceptance
 import xyz.justzappit.offramp.p2p.Usdc6
 import java.util.concurrent.ConcurrentHashMap
+import xyz.justzappit.atomicswap.OpenFee as NativeOpenFee
 
 /** A swap index's key, lent to a block and wiped after: all that signing and the joint accounts need of the seed. */
 interface SwapKeyring {
@@ -94,6 +99,20 @@ class AtomicSwapKeysImpl(
         }
 
     override suspend fun claimSecret(index: Int) = withKey(index) { AtomicSwap.claimSecret(it) }
+
+    override suspend fun checkOpenFee(
+        fee: OpenFee,
+        maxZat: Long,
+    ) {
+        val network = checkNotNull(deployments.current) { "no swap deployment on this network" }.swap.zcashNetwork
+        val mainnet = network == SwapZcashNetwork.MAINNET
+        val native = NativeOpenFee(fee.zat, fee.address)
+        try {
+            withContext(Dispatchers.Default) { AtomicSwap.checkOpenFee(mainnet, native, maxZat) }
+        } catch (e: AtomicSwapException) {
+            throw AtomicSwapBlockedException(AtomicSwapBlock.OPEN_FEE_REFUSED, e.message.orEmpty(), e)
+        }
+    }
 
     override suspend fun signPayout(
         index: Int,

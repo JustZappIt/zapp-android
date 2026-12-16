@@ -283,6 +283,7 @@ internal class AtomicSwapConversions(
         fun pollInterval(reason: AtomicSwapWait) =
             when (reason) {
                 AtomicSwapWait.OPENING, AtomicSwapWait.READY_DEEPENING -> 5.seconds
+                AtomicSwapWait.PAYING_OPEN_FEE -> 10.seconds
                 AtomicSwapWait.CONFIRMING, AtomicSwapWait.CLAIM_HELD -> 20.seconds
                 AtomicSwapWait.DEPOSIT_UNSETTLED, AtomicSwapWait.REFUNDING -> 30.seconds
                 AtomicSwapWait.UNWINDING, AtomicSwapWait.RETIRED -> 1.minutes

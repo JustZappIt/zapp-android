@@ -52,4 +52,6 @@ internal data class PrivateUsdQuoteState(
     val expiry: StringResource,
     /** The market maker's network cost, which the ZEC paid covers. */
     val makerCost: StringResource? = null,
+    /** The maker's fee for opening the swap, paid first and kept whatever happens; none where it asks none. */
+    val openFee: StringResource? = null,
 )

@@ -165,6 +165,7 @@ abstract class AtomicSwapDriverFixtures {
                 store = store,
                 indices = SwapIndices(store, keys, listOf(SwapContract(chain, MAKER))),
                 nowSeconds = { clock },
+                sizes = ANY_SIZE,
             )
 
         suspend fun accepted(): AtomicSwapRecord = driver.accept(driver.quote(ONE_UNIT))
@@ -337,6 +338,20 @@ abstract class AtomicSwapDriverFixtures {
 
         override suspend fun claimSecret(index: Int) = ByteArray(32) { 9 }.also { beforeClaimSecret() }
 
+        /** Open fees checked, and whether to refuse them as libzecswap refuses another address or a fee over a cap. */
+        val checkedFees = mutableListOf<OpenFee>()
+        var refusesFee = false
+
+        override suspend fun checkOpenFee(
+            fee: OpenFee,
+            maxZat: Long,
+        ) {
+            checkedFees += fee
+            if (refusesFee || fee.zat !in 1..maxZat) {
+                throw AtomicSwapBlockedException(AtomicSwapBlock.OPEN_FEE_REFUSED, "refused")
+            }
+        }
+
         override suspend fun signPayout(
             index: Int,
             chainId: ChainId,
@@ -446,6 +461,9 @@ abstract class AtomicSwapDriverFixtures {
         val NOTE_COMMITMENT = NoteCommitment.of(filled(32, 0x05))
         val NOTE = note(npk = 1, commitment = NOTE_COMMITMENT)
         val ONE_UNIT = Usdc6.ofMicros(1)
+
+        /** The fixtures' amounts are below the makers' sizes, which the driver tests check apart. */
+        val ANY_SIZE = Usdc6.ofMicros(1)..Usdc6.ofMicros(Long.MAX_VALUE)
         val FEE_FIELD = Regex(""""fee":"(\d+)"""")
         val SWAP_ID = SwapId.of(MAKER, USER_SHARE)
 

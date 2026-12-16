@@ -3,14 +3,12 @@
 
 package xyz.justzappit.offramp.atomicswap
 
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.delay
 import xyz.justzappit.evm.math.bigIntegerValueOf
 import xyz.justzappit.evm.math.div
 import xyz.justzappit.evm.math.minus
 import xyz.justzappit.evm.math.times
 import xyz.justzappit.evm.types.TxHash
-import xyz.justzappit.evm.util.hexToBytes
 import xyz.justzappit.offramp.p2p.Usdc6
 import xyz.justzappit.offramp.peer.Bps
 import kotlin.time.Clock
@@ -28,10 +26,12 @@ class AtomicSwapDriver(
     private val store: AtomicSwapStore,
     private val indices: SwapIndices,
     private val nowSeconds: () -> Long = { Clock.System.now().epochSeconds },
+    private val sizes: ClosedRange<Usdc6> = SWAP_SIZES,
 ) {
     private val ending = AtomicSwapEnding(store, nowSeconds)
     private val claim = AtomicSwapClaim(deployment, relayer, chain, keys, store, nowSeconds)
     private val deposits = AtomicSwapDeposits(deployment, depositTerms, chain, keys, zcash, store, ending, nowSeconds)
+    private val accepts = AtomicSwapAccepts(deployment, maker, keys, zcash, store, ending, nowSeconds)
 
     // Checked once: every quote is checked against the deployment as well.
     private var isMakerChecked = false
@@ -39,7 +39,8 @@ class AtomicSwapDriver(
     /** Quotes [requested] for a fresh index, which counts as spent from here on. */
     suspend fun quote(requested: Usdc6): AtomicSwapOffer {
         deployment.requireWindows()
-        requireNoSwapUnderWay()
+        store.requireNoSwapUnderWay()
+        sizes.requireSize(requested)
         if (!isMakerChecked) {
             maker.info().requireServing(deployment, reverse = false)
             isMakerChecked = true
@@ -49,27 +50,25 @@ class AtomicSwapDriver(
         if (!deployment.serves(quote)) {
             throw AtomicSwapBlockedException(AtomicSwapBlock.WRONG_DEPLOYMENT, "the quote is for another deployment")
         }
+        quote.openFee?.let { keys.checkOpenFee(it, MAX_OPEN_FEE_ZAT) }
         val terms = claim.relayerTerms()
         val receives = payoutAfterFees(quote.amount, terms.fee)
         return AtomicSwapOffer(index, requested, quote, terms.fee, receives, feeExpiresAt = terms.feeExpiresAt)
     }
 
-    /** Accepts [offer], saving the record before the maker sees the share, so an accept cut short is still known. */
+    /**
+     * Accepts [offer], saving the record before the maker sees the share, so an accept cut short is still known. Where
+     * the quote asks an open fee, the fee is paid instead: [advance] accepts once it's mined.
+     */
     suspend fun accept(offer: AtomicSwapOffer): AtomicSwapRecord {
         deployment.requireWindows()
-        requireNoSwapUnderWay()
+        store.requireNoSwapUnderWay()
         val quote = offer.quote
         requirePaysOut(quote.amount, offer.relayerFee)
-        quote.requireTimeToAccept(nowSeconds())
-        val acceptance =
-            keys.accept(
-                offer.index,
-                quote.chainId,
-                deployment.contract,
-                quote.quoteId.hexToBytes(),
-                quote.makerShare,
-                quote.makerProof.hexToBytes(),
-            )
+        val fee = quote.openFee
+        quote.requireTimeToAccept(nowSeconds(), if (fee == null) ACCEPT_MARGIN_SECONDS else OPEN_FEE_MARGIN_SECONDS)
+        fee?.let { keys.checkOpenFee(it, MAX_OPEN_FEE_ZAT) }
+        val acceptance = accepts.acceptance(offer.index, quote)
         val record =
             AtomicSwapRecord(
                 index = offer.index,
@@ -83,29 +82,7 @@ class AtomicSwapDriver(
                 feeExpiresAt = offer.feeExpiresAt,
             )
         store.save(record)
-        val accepted =
-            try {
-                maker.accept(quote.quoteId, record.swapId, acceptance.wire())
-            } catch (e: AtomicSwapHttpException.Refused) {
-                return ending.conclude(record, AtomicSwapOutcome.NothingSent(refusal(e) ?: throw e))
-            } catch (e: AtomicSwapBlockedException) {
-                // Turned away at the maker's token gate, before anything opened.
-                ending.conclude(record, AtomicSwapOutcome.NothingSent(NothingSentCause.MAKER_UNAVAILABLE))
-                throw e
-            }
-        // The maker picks the deadlines, the last of the terms checked on chain before anything is paid. Its ticket,
-        // kept before any relayer request, goes with each of them.
-        val opened =
-            record
-                .copy(t0 = accepted.t0, t1 = accepted.t1, ticket = accepted.ticketFor(record.swapId))
-                .also { store.save(it) }
-        // A late window other than the contract's, which the deployment pins, is another deployment's word.
-        val late = deployment.windows?.late
-        return if (accepted.swapId == record.swapId && (accepted.lateWindow ?: late) == late) {
-            opened
-        } else {
-            ending.conclude(opened, AtomicSwapOutcome.NothingSent(NothingSentCause.MISMATCH))
-        }
+        return accepts.accept(record, acceptance)
     }
 
     /** One look at the chain: deposits, claims or refunds when due. [onActivity] hears of a slow step first. */
@@ -115,13 +92,24 @@ class AtomicSwapDriver(
     ): AtomicSwapStep {
         val end = record.end
         val terms = if (end == null) keys.terms(record, deployment) else null
-        val step =
-            when {
-                end != null -> AtomicSwapStep.Finished(end.outcome)
-                terms == null -> notOnChain(record, isAnswered = false)
-                else -> step(record, terms, onActivity)
+        return when {
+            end != null -> {
+                AtomicSwapStep.Finished(end.outcome)
             }
-        return step
+
+            terms != null -> {
+                step(record, terms, onActivity)
+            }
+
+            // The maker hasn't answered the accept: a quote's open fee is paid first, and the accept goes once mined.
+            else -> {
+                when (val next = accepts.next(record)) {
+                    is AtomicSwapAccepts.Next.Accepted -> advance(next.record, onActivity)
+                    is AtomicSwapAccepts.Next.Step -> next.step
+                    is AtomicSwapAccepts.Next.Unanswered -> notOnChain(next.record, isAnswered = false)
+                }
+            }
+        }
     }
 
     /** Drops a swap that never reached the chain, such as one whose accept failed. */
@@ -130,12 +118,6 @@ class AtomicSwapDriver(
             throw AtomicSwapBlockedException(AtomicSwapBlock.UNDER_WAY_ON_CHAIN, "the swap is under way: advance it")
         }
         return ending.finish(record, AtomicSwapOutcome.NothingSent(NothingSentCause.NEVER_OPENED))
-    }
-
-    private suspend fun requireNoSwapUnderWay() {
-        if (store.active()?.finished == false) {
-            throw AtomicSwapBlockedException(AtomicSwapBlock.SWAP_UNDER_WAY, "a swap is already under way")
-        }
     }
 
     private suspend fun step(
@@ -244,40 +226,19 @@ class AtomicSwapDriver(
     }
 
     private companion object {
-        // A maker's open can queue behind others; past this it isn't coming, or too late to deposit into.
-        const val OPEN_GRACE_SECONDS = 5 * 60L
-
-        // These come before the maker opens anything; a 500 or no answer may follow an open.
-        fun refusal(refused: AtomicSwapHttpException.Refused): NothingSentCause? =
-            when (refused.code) {
-                SwapErrorCode.REJECTED,
-                SwapErrorCode.INVALID_REQUEST,
-                SwapErrorCode.NOT_FOUND,
-                SwapErrorCode.METHOD_NOT_ALLOWED -> NothingSentCause.MAKER_REFUSED
-
-                SwapErrorCode.UNKNOWN_QUOTE -> NothingSentCause.QUOTE_EXPIRED
-
-                SwapErrorCode.UNAVAILABLE, SwapErrorCode.WATCHTOWER_UNAVAILABLE -> NothingSentCause.MAKER_UNAVAILABLE
-
-                SwapErrorCode.UNKNOWN_SWAP, SwapErrorCode.INTERNAL -> null
-
-                // A relayer's answers to a Railgun send or a deposit, which no maker gives: read as a code this build
-                // doesn't know.
-                SwapErrorCode.ALREADY_SPENT, SwapErrorCode.CONFLICT, null -> refusal(refused.status)
-            }
-
-        fun refusal(status: Int): NothingSentCause? =
-            when (status) {
-                HttpStatusCode.BadRequest.value -> NothingSentCause.MAKER_REFUSED
-                HttpStatusCode.NotFound.value -> NothingSentCause.QUOTE_EXPIRED
-                HttpStatusCode.ServiceUnavailable.value -> NothingSentCause.MAKER_UNAVAILABLE
-                else -> null
-            }
-
         fun SwapDeployment.serves(quote: SwapQuote): Boolean =
             quote.chainId == chainId && quote.contract == contract && quote.token == token && quote.maker == maker
     }
 }
+
+private suspend fun AtomicSwapStore.requireNoSwapUnderWay() {
+    if (active()?.finished == false) {
+        throw AtomicSwapBlockedException(AtomicSwapBlock.SWAP_UNDER_WAY, "a swap is already under way")
+    }
+}
+
+// A maker's open can queue behind others; past this it isn't coming, or too late to deposit into.
+internal const val OPEN_GRACE_SECONDS = 5 * 60L
 
 /** What reaches Railgun of [amount]: the relayer's fee comes off first, then Railgun's shield fee. */
 internal fun payoutAfterFees(
@@ -290,8 +251,11 @@ internal fun payoutAfterFees(
     return Usdc6(shielded - fee)
 }
 
-private fun SwapQuote.requireTimeToAccept(now: Long) {
-    if (now >= expiresAt - ACCEPT_MARGIN_SECONDS) {
+private fun SwapQuote.requireTimeToAccept(
+    now: Long,
+    margin: Long,
+) {
+    if (now >= expiresAt - margin) {
         throw AtomicSwapBlockedException(AtomicSwapBlock.QUOTE_EXPIRED, "the quote runs out too soon to accept")
     }
 }

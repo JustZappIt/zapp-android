@@ -72,6 +72,10 @@ enum class SwapErrorCode {
     @SerialName("alreadySpent")
     ALREADY_SPENT,
 
+    /** The maker hasn't seen the quote's open fee in a mined transaction yet: the accept goes again later. */
+    @SerialName("feeRequired")
+    FEE_REQUIRED,
+
     /**
      * A deposit's authorization is used, or another deposit of the same address is on its way: the answer names the
      * relayer's own transactions that do it, or none where it doesn't know one.
@@ -146,6 +150,12 @@ enum class AtomicSwapBlock {
 
     /** More than a quote can name: a maker counts the amount in `u32` token base units. */
     AMOUNT_UNQUOTABLE,
+
+    /** The maker asks an open fee over what the app pays, or to an address it doesn't pay one to. */
+    OPEN_FEE_REFUSED,
+
+    /** Less or more than the makers convert in one swap, [SWAP_SIZES]. */
+    AMOUNT_OUT_OF_RANGE,
 }
 
 internal val AtomicSwapService.label get() = name.lowercase()

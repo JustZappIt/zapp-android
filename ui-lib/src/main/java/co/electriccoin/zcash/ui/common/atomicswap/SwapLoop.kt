@@ -469,6 +469,10 @@ internal fun AtomicSwapBlock.hold(): SwapHold =
             AtomicSwapProblem.ZCASH_REJECTED
         }
 
+        AtomicSwapBlock.OPEN_FEE_REFUSED -> {
+            AtomicSwapProblem.UNEXPECTED
+        }
+
         AtomicSwapBlock.MISMATCH -> {
             AtomicSwapProblem.MISMATCH
         }
@@ -481,7 +485,8 @@ internal fun AtomicSwapBlock.hold(): SwapHold =
         AtomicSwapBlock.UNDER_WAY_ON_CHAIN,
         AtomicSwapBlock.INDICES_IN_USE,
         AtomicSwapBlock.MAKER_BUSY,
-        AtomicSwapBlock.AMOUNT_UNQUOTABLE -> {
+        AtomicSwapBlock.AMOUNT_UNQUOTABLE,
+        AtomicSwapBlock.AMOUNT_OUT_OF_RANGE -> {
             AtomicSwapProblem.UNEXPECTED
         }
     }

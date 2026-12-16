@@ -195,6 +195,8 @@ internal class PrivateUsdConvertTerms(
                     basisPoints(RAILGUN_FEE),
                 ),
             makerCost = offer.quote.networkCost?.let { currency.format(it.micros.toDecimal(token.decimals)) },
+            openFee =
+                offer.quote.openFee?.let { stringRes(R.string.convert_open_fee_value, stringRes(Zatoshi(it.zat))) },
             expiry =
                 stringRes(
                     when (phase) {

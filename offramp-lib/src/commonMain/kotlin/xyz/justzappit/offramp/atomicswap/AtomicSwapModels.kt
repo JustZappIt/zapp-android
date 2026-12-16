@@ -84,7 +84,7 @@ data class AtomicSwapRecord(
     val swapId: SwapId,
     /** The Zcash height read before depositing: a refund imports the deposit account from here. */
     val zcashHeight: Long,
-    /** Unix seconds on this device's clock. */
+    /** Unix seconds on this device's clock; where the quote asked an open fee, when the maker took the accept. */
     val acceptedAt: Long,
     /** Expected net payout, replaced by the confirmed event's net payout at completion. */
     val receives: Usdc6,
@@ -109,13 +109,18 @@ data class AtomicSwapRecord(
     val claimPostedAt: Long? = null,
     /** Where handing the claim to the relayer stands, once the deposit went out; none before, or from before. */
     val claimHold: ClaimHold? = null,
+    /** How far paying the quote's open fee got, marked before it's built as the deposit is: never paid twice. */
+    val openFeePayment: SwapDeposit = SwapDeposit.NotStarted,
 ) {
     val outcome: AtomicSwapOutcome? get() = end?.outcome
 
     val finished: Boolean get() = end != null
 }
 
-/** How far a swap's deposit got. It's marked started before it's created, so an interrupted one is never paid twice. */
+/**
+ * How far a payment of the swap's got: its deposit, or its open fee. It's marked started before it's created, so an
+ * interrupted one is never paid twice.
+ */
 sealed interface SwapDeposit {
     val txId: ZcashTxId? get() = null
 
@@ -179,6 +184,7 @@ sealed interface AtomicSwapOutcome {
 
 enum class RefundCause { MAKER_CANCELLED, NOT_CLAIMED_IN_TIME }
 
+/** Why a swap ended with no deposit. A quote's open fee paid before stays the maker's, whatever the cause. */
 enum class NothingSentCause {
     QUOTE_EXPIRED,
     MAKER_REFUSED,
@@ -187,6 +193,9 @@ enum class NothingSentCause {
     MISMATCH,
     DEPOSIT_WINDOW_MISSED,
     MAKER_CANCELLED,
+
+    /** The open fee wasn't mined before the quote ran out: the swap never opens, and a fee mined later is lost. */
+    OPEN_FEE_UNCONFIRMED,
 }
 
 sealed interface AtomicSwapStep {
@@ -202,6 +211,9 @@ sealed interface AtomicSwapStep {
 }
 
 enum class AtomicSwapWait {
+    /** The quote's open fee is out: the accept goes once it's mined. */
+    PAYING_OPEN_FEE,
+
     OPENING,
 
     /** The deposit is out; the maker hasn't made the swap ready, and it isn't `t0` yet. */
@@ -281,6 +293,8 @@ internal object AtomicSwapRecordSerializer : KSerializer<AtomicSwapRecord> {
         val ticket: String? = null,
         val claimPostedAt: Long? = null,
         val claimHold: ClaimHold? = null,
+        val openFeeAttempted: Boolean = false,
+        val openFee: ZcashTransaction? = null,
     ) {
         fun record() =
             AtomicSwapRecord(
@@ -308,6 +322,12 @@ internal object AtomicSwapRecordSerializer : KSerializer<AtomicSwapRecord> {
                 ticket = ticket,
                 claimPostedAt = claimPostedAt,
                 claimHold = claimHold,
+                openFeePayment =
+                    when {
+                        openFee != null -> SwapDeposit.Kept(openFee)
+                        openFeeAttempted -> SwapDeposit.Started
+                        else -> SwapDeposit.NotStarted
+                    },
             )
 
         companion object {
@@ -334,6 +354,8 @@ internal object AtomicSwapRecordSerializer : KSerializer<AtomicSwapRecord> {
                     ticket = record.ticket,
                     claimPostedAt = record.claimPostedAt,
                     claimHold = record.claimHold,
+                    openFeeAttempted = record.openFeePayment != SwapDeposit.NotStarted,
+                    openFee = record.openFeePayment.transaction,
                 )
         }
     }

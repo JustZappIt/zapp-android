@@ -24,6 +24,7 @@ class ReverseSwapDriver(
     private val forward: AtomicSwapStore,
     private val store: ReverseSwapStore,
     private val nowSeconds: () -> Long = { Clock.System.now().epochSeconds },
+    private val sizes: ClosedRange<Usdc6> = SWAP_SIZES,
 ) {
     private val lock = Mutex()
 
@@ -47,6 +48,7 @@ class ReverseSwapDriver(
     /** A verified quote for [requested], kept as a preview under a fresh index. */
     suspend fun quote(requested: Usdc6): ReverseSwapRecord {
         require(requested.micros.signum() > 0) { "a conversion moves something" }
+        sizes.requireSize(requested)
         val windows = deployment.requireWindows()
         records.requireNothingUnderWay()
         if (!isMakerChecked) {
@@ -691,7 +693,8 @@ private fun lastWord(code: SwapErrorCode): AtomicSwapBlockedException? =
         SwapErrorCode.INVALID_REQUEST,
         SwapErrorCode.UNKNOWN_SWAP,
         SwapErrorCode.NOT_FOUND,
-        SwapErrorCode.METHOD_NOT_ALLOWED -> {
+        SwapErrorCode.METHOD_NOT_ALLOWED,
+        SwapErrorCode.FEE_REQUIRED -> {
             AtomicSwapBlockedException(AtomicSwapBlock.MISMATCH, "the maker refused the quote's acceptance")
         }
 

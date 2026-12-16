@@ -55,6 +55,23 @@ class SwapRecordStorageTest {
     }
 
     @Test
+    fun aRecordPayingAnOpenFeeReadsTypedAndWritesBackAsKept() {
+        val quote = QUOTE.removeSuffix("}") + ""","openFee":{"zat":20000,"address":"utest1fee"}}"""
+        val json =
+            """{"index":7,"quote":$quote,"swapId":"$SWAP_ID","zcashHeight":4200000,"acceptedAt":1790000000,""" +
+                """"receives":"977550","relayerFee":"20000","openFeeAttempted":true,""" +
+                """"openFee":{"txId":"$TX_HEX","raw":"0400","expiryHeight":4200040}}"""
+        val record = forward(json)
+
+        assertEquals(OpenFee(20_000, "utest1fee"), record.quote.openFee)
+        val payment = ZcashTransaction(ZcashTxId.parse(TX_HEX), "0400", 4_200_040)
+        assertEquals(SwapDeposit.Kept(payment), record.openFeePayment)
+        assertEquals(SwapDeposit.NotStarted, record.deposit)
+        assertRoundTrip(AtomicSwapRecord.serializer(), json)
+        assertEquals(SwapDeposit.NotStarted, forward(FORWARD_STATES.first()).openFeePayment, "kept before fees")
+    }
+
+    @Test
     fun reverseRecordsInEveryStateWriteBackExactlyAsTheyWereKept() {
         for (json in REVERSE_STATES) assertRoundTrip(ReverseSwapRecord.serializer(), json)
     }

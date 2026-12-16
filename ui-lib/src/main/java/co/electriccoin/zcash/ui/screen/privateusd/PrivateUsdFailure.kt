@@ -45,6 +45,8 @@ internal enum class PrivateUsdFailure(
     PAYMENT_PENDING(R.string.private_usd_payment_pending),
     REFUND_UNAVAILABLE(R.string.reverse_refund_unavailable),
     MAKER_BUSY(R.string.convert_error_maker_busy),
+    OPEN_FEE_REFUSED(R.string.convert_error_open_fee),
+    AMOUNT_OUT_OF_RANGE(R.string.convert_error_out_of_range),
     BELOW_RELAYER_FEE(R.string.convert_error_below_fee),
     AMOUNT_REFUSED(R.string.convert_error_amount_refused),
     UPGRADE_PAUSE(R.string.convert_error_upgrade_pause),
@@ -122,7 +124,10 @@ private fun AtomicSwapBlock.toFailure() =
 
         AtomicSwapBlock.CHAIN_LAGGING, AtomicSwapBlock.CHAIN_UNREADABLE -> PrivateUsdFailure.ETHEREUM_UNREACHABLE
 
-        AtomicSwapBlock.RELAYER_FEE, AtomicSwapBlock.AMOUNT_UNQUOTABLE -> amountRefused()
+        AtomicSwapBlock.RELAYER_FEE,
+        AtomicSwapBlock.AMOUNT_UNQUOTABLE,
+        AtomicSwapBlock.AMOUNT_OUT_OF_RANGE,
+        AtomicSwapBlock.OPEN_FEE_REFUSED -> quoteRefused()
 
         AtomicSwapBlock.DEPOSIT_UNCONFIRMED -> PrivateUsdFailure.DEPOSIT_UNCONFIRMED
 
@@ -143,9 +148,12 @@ private fun AtomicSwapBlock.toFailure() =
         AtomicSwapBlock.INDICES_IN_USE -> PrivateUsdFailure.OTHER
     }
 
-// The amount itself won't do: the relayer's fee would take all of it, or it's more than a quote can name.
-private fun AtomicSwapBlock.amountRefused() =
+// The quote won't do: the relayer's fee would take all of it, it's outside the makers' sizes or more than a quote can
+// name, or its open fee is one the app won't pay.
+private fun AtomicSwapBlock.quoteRefused() =
     when (this) {
         AtomicSwapBlock.RELAYER_FEE -> PrivateUsdFailure.BELOW_RELAYER_FEE
+        AtomicSwapBlock.AMOUNT_OUT_OF_RANGE -> PrivateUsdFailure.AMOUNT_OUT_OF_RANGE
+        AtomicSwapBlock.OPEN_FEE_REFUSED -> PrivateUsdFailure.OPEN_FEE_REFUSED
         else -> PrivateUsdFailure.AMOUNT_REFUSED
     }

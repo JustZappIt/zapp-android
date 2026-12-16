@@ -381,6 +381,11 @@ abstract class ReverseSwapDriverFixtures {
 
                 override suspend fun claimSecret(index: Int) = ByteArray(32).also { beforeSecret() }
 
+                override suspend fun checkOpenFee(
+                    fee: OpenFee,
+                    maxZat: Long,
+                ) = error("forward only")
+
                 override suspend fun signPayout(
                     index: Int,
                     chainId: ChainId,
@@ -416,6 +421,7 @@ abstract class ReverseSwapDriverFixtures {
                 forward = forward,
                 store = this,
                 nowSeconds = { clock ?: now },
+                sizes = Usdc6.ofMicros(1)..Usdc6.ofMicros(Long.MAX_VALUE),
             )
     }
 

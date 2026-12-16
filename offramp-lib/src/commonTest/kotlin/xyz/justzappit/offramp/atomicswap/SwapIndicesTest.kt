@@ -119,6 +119,11 @@ class SwapIndicesTest {
 
         override suspend fun claimSecret(index: Int) = error("not needed")
 
+        override suspend fun checkOpenFee(
+            fee: OpenFee,
+            maxZat: Long,
+        ) = error("not needed")
+
         override suspend fun signPayout(
             index: Int,
             chainId: ChainId,
