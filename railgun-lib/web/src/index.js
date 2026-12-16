@@ -1,7 +1,9 @@
 // Over the host's one port: {id, method, params} in; {id, result}, {id, error: {code, message}} and {event, data} out.
 import { RailgunError, errorCode } from './errors.js';
+import { noteKeysCounts } from './note-keys.js';
 import { prepareReverse, reverseCost } from './reverse.js';
 import * as transact from './transact.js';
+import { txidReadsCounts } from './txid-reads.js';
 import * as wallet from './wallet.js';
 
 const INIT = 'zapp-railgun-init';
@@ -9,6 +11,7 @@ const handlers = {
   start: wallet.start,
   openWallet: wallet.openWallet,
   refresh: wallet.refresh,
+  deleteWallet: wallet.deleteWallet,
   broadcasterFee: transact.broadcasterFee,
   transfer: transact.transfer,
   unshield: transact.unshield,
@@ -18,11 +21,14 @@ const handlers = {
 // Only an engine started with `debug` answers these, for dev/check.mjs.
 const debugHandlers = {
   openNewWallet: wallet.openNewWallet,
+  rebuildTrees: wallet.rebuildTreesNow,
+  txidIndexes: wallet.txidIndexes,
+  noteKeys: noteKeysCounts,
+  txidReads: txidReadsCounts,
 };
 
-let port;
-
-const post = (message) => port.postMessage(JSON.stringify(message));
+// Set once, when the host hands its port over; nothing is posted before.
+let post;
 
 const emit = (event, data) => post({ event, data });
 
@@ -50,9 +56,11 @@ async function dispatch(raw) {
 
 // The host hands its port over as soon as the page loads, and only the first port ever handed over is taken: that,
 // not the missing source window (which a dispatched event lacks too), is what keeps anything else off it.
+let port;
 window.addEventListener('message', (event) => {
   if (port !== undefined || event.source !== null || event.data !== INIT || event.ports.length !== 1) return;
   [port] = event.ports;
+  post = (message) => port.postMessage(JSON.stringify(message));
   port.onmessage = ({ data }) => dispatch(data);
   emit('ready', null);
 });
