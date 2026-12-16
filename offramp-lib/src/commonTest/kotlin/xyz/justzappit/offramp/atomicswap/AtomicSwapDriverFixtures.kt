@@ -174,6 +174,16 @@ abstract class AtomicSwapDriverFixtures {
             return store.record!!
         }
 
+        /** Deposited, its claim left to the app as a relayer without the route leaves it. */
+        suspend fun declinedRecord(): AtomicSwapRecord =
+            depositedRecord().also { store.record = it.copy(claimHold = ClaimHold.DECLINED) }
+
+        /** The maker's ready landed in the newest block: confirmed, and READY_DEPTH blocks short of claiming on. */
+        fun readyNow() {
+            chain.stage = SwapStage.READY
+            chain.readyBlock = HEAD
+        }
+
         suspend fun minedDeposit(): AtomicSwapRecord =
             depositedRecord().also { zcash.status[txId("deposit1")] = ZcashTransactionStatus.Mined(5) }
 

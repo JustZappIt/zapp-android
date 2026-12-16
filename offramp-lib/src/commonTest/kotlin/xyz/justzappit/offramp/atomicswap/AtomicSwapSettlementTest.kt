@@ -18,7 +18,7 @@ class AtomicSwapSettlementTest : AtomicSwapDriverFixtures() {
         runTest {
             for (remaining in listOf(CLAIM_MARGIN_SECONDS, 60L, 0L, -1L)) {
                 val h = Harness()
-                val record = h.depositedRecord()
+                val record = h.declinedRecord()
                 h.chain.stage = SwapStage.READY
                 h.keys.beforeClaimSecret = { h.at(h.chain.t1 - remaining) }
 
@@ -34,7 +34,7 @@ class AtomicSwapSettlementTest : AtomicSwapDriverFixtures() {
     fun aHeadThatFallsBehindBeforeTheShareGoesNeverAuthorizesTheReveal() =
         runTest {
             val h = Harness()
-            val record = h.depositedRecord()
+            val record = h.declinedRecord()
             h.chain.stage = SwapStage.READY
             h.keys.beforeClaimSecret = { h.clock += 4 * 60 }
 
@@ -48,7 +48,7 @@ class AtomicSwapSettlementTest : AtomicSwapDriverFixtures() {
     fun aClaimThatLandedMeanwhileKeepsTheSecretPrivate() =
         runTest {
             val h = Harness()
-            val record = h.depositedRecord()
+            val record = h.declinedRecord()
             h.chain.stage = SwapStage.READY
             // The relayer sent its own claim for the swap while the share was being derived.
             h.keys.beforeClaimSecret = { h.chain.stage = SwapStage.CLAIMED }
@@ -159,7 +159,7 @@ class AtomicSwapSettlementTest : AtomicSwapDriverFixtures() {
             assertEquals(h.chain.payoutHash, h.store.record?.payoutTx)
             assertEquals(Usdc6.ofMicros(987_525), h.store.record?.receives)
             assertEquals(record.relayerFee, h.store.record?.relayerFee, "the offer's fee is kept")
-            assertEquals(listOf(Usdc6.ofMicros(20_000)), h.keys.signedFees, "nothing but the hand-over's payout")
+            assertEquals(emptyList(), h.keys.signedFees, "nothing is signed")
         }
 
     @Test

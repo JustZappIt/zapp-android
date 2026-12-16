@@ -52,8 +52,8 @@ data class MakerDeadlines(
     val t1: Duration,
 )
 
-// Before NU7, which cuts it to 25 s.
-private val ZCASH_BLOCK_TIME = 75.seconds
+// From NU7.
+private val ZCASH_BLOCK_TIME = 25.seconds
 private val OPEN_AND_CLAIM = 2.minutes
 
 /** The deployment this build's network settles on. */

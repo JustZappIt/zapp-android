@@ -30,7 +30,10 @@ object AtomicSwapMainnet {
         "0zk1qy860uut20m8gd6fnhzvr0zqeyhs0ya5247x7h2eyedxsazx43w5nrv7j6fe3z53l78hn78kmslky2206lm75mclrv7dawd756m2" +
             "suy7l4zud2m4yhg6kcsn7ed"
 
-    /** The hosted mainnet, on its windows contract since 2026-10-22, which new conversions either way go to. */
+    /**
+     * The hosted mainnet, on the windows contract that also pays out to accounts, since 2026-11-30 (zecSwap's
+     * deployments/mainnet-plain-usdc.json): new conversions either way go to it.
+     */
     val deployment =
         AtomicSwapDeployment(
             swap =
@@ -39,7 +42,7 @@ object AtomicSwapMainnet {
                     relayerUrl = Url("https://zecswap-mainnet.pepeman931.workers.dev/relayer"),
                     rpcUrl = Ethereum.RPC_URL,
                     chainId = Ethereum.CHAIN_ID,
-                    contract = Address.parse("0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f"),
+                    contract = Address.parse("0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55"),
                     token = Ethereum.USDC,
                     railgunProxy = Ethereum.RAILGUN_PROXY,
                     maker = Address.parse("0x4370eEaa6bEcf1dAeF21Deeb0379Eb7f6CaEf7eF"),
@@ -70,6 +73,15 @@ object AtomicSwapMainnet {
                     token = Ethereum.USDC,
                     relayer = Address.parse("0x6ae40b34c32d3feaa0eef53d7e4724160b7a2135"),
                 ),
+        )
+
+    /**
+     * The windows contract new conversions went to from 2026-10-22 until 2026-11-30 (zecSwap's
+     * deployments/mainnet-windows.json): what was begun on it is still taken to its end, and nothing new starts there.
+     */
+    val previous =
+        deployment.copy(
+            swap = deployment.swap.copy(contract = Address.parse("0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f")),
         )
 
     /** The mainnet beta's lock contract until 2026-10-22: its conversions are history, and nothing drives them. */

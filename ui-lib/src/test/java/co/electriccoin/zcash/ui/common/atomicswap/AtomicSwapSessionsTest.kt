@@ -44,15 +44,30 @@ class AtomicSwapSessionsTest {
     @Test
     fun `new conversions go to the windows contracts and their windows as zecswap deployed them`() {
         val testnet = AtomicSwapTestnet.deployment.swap
-        assertEquals(Address.parse("0x459b0a69e0f736666b66a3ffe0fc17c11f05980d"), testnet.contract)
+        assertEquals(Address.parse("0x62ce626c5a30528b8ee33145d491785082a6cf8a"), testnet.contract)
         assertEquals(SwapWindows(min = 1_800, late = 3_600), testnet.windows)
         assertEquals(Address.parse("0x64c4a5cb09fe0b706d4cf24dc0a45fff275d727c"), testnet.token)
         val mainnet = AtomicSwapMainnet.deployment.swap
-        assertEquals(Address.parse("0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f"), mainnet.contract)
+        assertEquals(Address.parse("0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55"), mainnet.contract)
         assertEquals(SwapWindows(min = 3_600, late = 86_400), mainnet.windows)
-        for (deployment in listOf(AtomicSwapTestnet.deployment, AtomicSwapMainnet.deployment)) {
+        for (deployment in DEPLOYMENTS.filterNot { it.swap.retired }) {
             assertFalse(deployment.swap.retired)
             assertEquals(deployment.swap.token, deployment.privateUsdToken.address)
+        }
+    }
+
+    @Test
+    fun `the windows contracts the makers left stay known, and what began on them is still driven`() {
+        assertEquals(
+            Address.parse("0x459b0a69e0f736666b66a3ffe0fc17c11f05980d"),
+            AtomicSwapTestnet.previous.swap.contract,
+        )
+        assertEquals(
+            Address.parse("0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f"),
+            AtomicSwapMainnet.previous.swap.contract,
+        )
+        for (previous in listOf(AtomicSwapTestnet.previous, AtomicSwapMainnet.previous)) {
+            assertEquals(previous, AtomicSwapSessions.deploymentFor(record(previous)))
         }
     }
 
@@ -71,11 +86,11 @@ class AtomicSwapSessionsTest {
     @Test
     fun `a build checks swap indices against the contracts on its own zcash network, retired ones included`() {
         assertEquals(
-            listOf(AtomicSwapTestnet.deployment, AtomicSwapTestnet.retired),
+            listOf(AtomicSwapTestnet.deployment, AtomicSwapTestnet.previous, AtomicSwapTestnet.retired),
             AtomicSwapSessions.indexedOn(SwapZcashNetwork.TESTNET),
         )
         assertEquals(
-            listOf(AtomicSwapMainnet.deployment, AtomicSwapMainnet.retired),
+            listOf(AtomicSwapMainnet.deployment, AtomicSwapMainnet.previous, AtomicSwapMainnet.retired),
             AtomicSwapSessions.indexedOn(SwapZcashNetwork.MAINNET),
         )
         assertEquals(emptyList(), AtomicSwapSessions.indexedOn(null))
@@ -152,8 +167,10 @@ class AtomicSwapSessionsTest {
         val DEPLOYMENTS =
             listOf(
                 AtomicSwapTestnet.deployment,
+                AtomicSwapTestnet.previous,
                 AtomicSwapTestnet.retired,
                 AtomicSwapMainnet.deployment,
+                AtomicSwapMainnet.previous,
                 AtomicSwapMainnet.retired,
             )
         val storeJson = Json { explicitNulls = false }
@@ -198,7 +215,8 @@ class AtomicSwapSessionsTest {
 
         fun current(issuer: SwapTokenIssuer? = null) =
             retiredJson(issuer)
-                .replace("0xd75efc6a157cc0a95f66962da86ddf35d9f2617c", "0x459b0a69e0f736666b66a3ffe0fc17c11f05980d")
+                .replace("0xd75efc6a157cc0a95f66962da86ddf35d9f2617c", "0x62ce626c5a30528b8ee33145d491785082a6cf8a")
+                .replace(""""confirmations":2,""", "")
                 .replace("0x5764d0044bef5aa839e0ddafe2073421101b9ed8", "0x64c4a5cb09fe0b706d4cf24dc0a45fff275d727c")
                 .removeSuffix("}") + ""","windows":{"min":1800,"late":3600}}"""
 
@@ -216,7 +234,7 @@ class AtomicSwapSessionsTest {
 
         fun mainnet(issuer: SwapTokenIssuer? = null) =
             beta(issuer)
-                .replace("0x4708d7d36992b7e33ad97a1ab0a31c3ac6c4fe6d", "0xeb3a00bcb6c9ff626fe57a5dbbdcf01730e7898f")
+                .replace("0x4708d7d36992b7e33ad97a1ab0a31c3ac6c4fe6d", "0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55")
                 .removeSuffix("}") + ""","windows":{"min":3600,"late":86400}}"""
     }
 }

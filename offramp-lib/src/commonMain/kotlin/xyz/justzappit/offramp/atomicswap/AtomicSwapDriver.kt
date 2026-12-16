@@ -401,7 +401,8 @@ internal class AtomicSwapClaim(
         }
     }
 
-    // The user can't claim without the relayer, so a claim pays its fee: the offer's while it holds, or its fee now.
+    // The user can't claim without the relayer, so a claim pays its fee: its fee now, or the offer's while that holds
+    // and is the lower.
     private suspend fun payout(
         record: AtomicSwapRecord,
         swap: OnChainSwap,
@@ -420,7 +421,7 @@ internal class AtomicSwapClaim(
         val fee =
             when {
                 repriced != null -> repriced
-                expiresAt != null && nowSeconds() < expiresAt -> current.relayerFee
+                expiresAt != null && nowSeconds() < expiresAt -> minOf(current.relayerFee, asked)
                 else -> asked
             }
         requirePaysOut(swap.amount, fee)

@@ -7,9 +7,10 @@ import io.ktor.http.HttpStatusCode
 import xyz.justzappit.offramp.p2p.Usdc6
 
 /**
- * A forward claim handed to the relayer once the deposit is out, for it to send the moment the claim's window opens,
- * so the user may leave the app (zecSwap's `POST /v1/claim/hold`). [sign] signs and keeps the claim's payout, at the
- * fee given or as the claim would.
+ * A forward claim handed to the relayer once the maker's ready has confirmed, for it to send the moment the claim's
+ * window opens, so the user may leave the app (zecSwap's `POST /v1/claim/hold`). Before the ready the maker may still
+ * cancel the swap, and a relayer holding the share then could take the deposit with the maker. [sign] signs and keeps
+ * the claim's payout, at the fee given or as the claim would.
  */
 internal class AtomicSwapHandOver(
     private val deployment: SwapDeployment,
@@ -19,8 +20,9 @@ internal class AtomicSwapHandOver(
     private val sign: suspend (AtomicSwapRecord, OnChainSwap, Usdc6?) -> SwapPayout,
 ) {
     /**
-     * Hands the claim over: once a swap, unless a post got no answer, which goes again as it was kept. It never holds
-     * up the claim, which the app makes in the window itself. The record as kept.
+     * Hands the claim over once [swap], read at its confirmation depth, is ready: once a swap, unless a post got no
+     * answer, which goes again as it was kept. It never holds up the claim, which the app makes in the window itself.
+     * The record as kept.
      */
     suspend fun handOver(
         record: AtomicSwapRecord,
@@ -29,6 +31,7 @@ internal class AtomicSwapHandOver(
         val current = store.active()?.takeIf { it.index == record.index && !it.finished } ?: return record
         val isDue =
             current.deposit is SwapDeposit.Kept &&
+                swap.stage == SwapStage.READY &&
                 current.claimPostedAt == null &&
                 (current.claimHold == null || current.claimHold == ClaimHold.POSTED)
         if (isDue) {

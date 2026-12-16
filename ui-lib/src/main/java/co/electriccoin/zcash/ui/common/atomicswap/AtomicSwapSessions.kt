@@ -166,8 +166,10 @@ class AtomicSwapSessions(
         private val KNOWN =
             listOf(
                 AtomicSwapTestnet.deployment,
+                AtomicSwapTestnet.previous,
                 AtomicSwapTestnet.retired,
                 AtomicSwapMainnet.deployment,
+                AtomicSwapMainnet.previous,
                 AtomicSwapMainnet.retired,
             )
 
