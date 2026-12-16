@@ -44,9 +44,10 @@ object RailgunEndpoints {
     val SEPOLIA_KEYED_RPC_URL: String? = BuildConfig.ETHEREUM_RPC_URL_SEPOLIA.ifBlank { null }
     val MAINNET_KEYED_RPC_URL: String? = BuildConfig.ETHEREUM_RPC_URL_MAINNET.ifBlank { null }
 
-    // The SDK's own: its quick sync, and the gateway it downloads proving artifacts from. On Sepolia the quick sync
-    // and the transaction list come from our copy of Railgun's list instead, its hash chain repaired
-    // (web/sepolia-list-plugin.mjs).
+    // The SDK's own: its quick sync, and the gateway it downloads proving artifacts from, with our mirror of it for
+    // when it fails (web/src/artifact-mirror.js). On Sepolia the quick sync and the transaction list come from our copy
+    // of Railgun's list instead, its hash chain repaired (web/sepolia-list-plugin.mjs). Mainnet's long catch-ups read
+    // Anon's archive of the pool's history (web/src/archive-sync.js).
     internal val hosts =
         setOf(
             SEPOLIA_RPC_HOST,
@@ -57,8 +58,10 @@ object RailgunEndpoints {
             MAINNET_INFURA_HOST,
             POI_NODE_HOST,
             "rail-squid.squids.live",
+            "digest.anon.inc",
             "railgun-sepolia-list.pepeman931.workers.dev",
             "ipfs-lb.com",
+            "railgun-artifacts.pepeman931.workers.dev",
         )
 }
 
@@ -121,6 +124,15 @@ data class RailgunRefresh(
     val balances: RailgunBalances,
     /** Null when the page couldn't read the wallet's history; the balances stand without it. */
     val received: List<RailgunReceivedSend>?,
+    /**
+     * Railgun's transaction list is still catching up, as on a first sync. The balances stand, but the change of the
+     * wallet's own sends stays pending until the list has caught up and the sends are proved: [RailgunEvent.Synced].
+     */
+    val isListSyncing: Boolean = false,
+    /** The screening nodes couldn't be asked about the notes; their statuses catch up on a later sync. */
+    val isScreeningFailed: Boolean = false,
+    /** The rest of the sync this refresh joined, numbered from 1 in each page: its [RailgunEvent.Synced] names it. */
+    val rest: Int? = null,
 )
 
 /**
@@ -279,4 +291,36 @@ sealed interface RailgunEvent {
         val progress: Float,
         val status: String,
     ) : RailgunEvent
+
+    /** A refresh's progress, from 0 to 1, never going back within one refresh. */
+    data class Refresh(
+        val progress: Float,
+    ) : RailgunEvent
+
+    /**
+     * What the screening work runs now, each null while idle: Railgun's transaction list catching up, a download of
+     * the proving files, a proof of the wallet's own sends, the screening nodes checking notes. Progress runs 0 to 1;
+     * a download of unknown size has none.
+     */
+    data class Screening(
+        val txids: Float?,
+        val download: RailgunDownload?,
+        val proving: Float?,
+        val checks: Boolean,
+    ) : RailgunEvent
+
+    /** The rest of a sync ended: the transaction list caught up and the wallet's sends proved, as far as they could. */
+    data class Synced(
+        /** The rest it ended, as [RailgunRefresh.rest] names it. */
+        val rest: Int?,
+        val balances: RailgunBalances,
+        /** Null when the page couldn't read the wallet's history. */
+        val received: List<RailgunReceivedSend>?,
+        val isScreeningFailed: Boolean,
+    ) : RailgunEvent
 }
+
+/** A download of the proving files; [progress] is null while its size is unknown. */
+data class RailgunDownload(
+    val progress: Float?,
+)

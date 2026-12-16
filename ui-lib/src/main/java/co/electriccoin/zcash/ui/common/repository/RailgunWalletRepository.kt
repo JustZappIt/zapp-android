@@ -92,6 +92,17 @@ data class RailgunWalletState(
     val txidScan: RailgunEvent.Scan? = null,
     val proof: RailgunEvent.Proof? = null,
     val error: String? = null,
+    /** The running refresh's progress, from 0 to 1, as the page reports it. */
+    val refreshProgress: Float? = null,
+    /**
+     * Railgun's transaction list is catching up after the last refresh, as on a first sync: until it has, the change
+     * of the wallet's own sends stays pending.
+     */
+    val isListSyncing: Boolean = false,
+    /** What the screening work runs now. */
+    val screening: RailgunEvent.Screening? = null,
+    /** The last rest of a sync that ended, so a refresh that joined it doesn't wait for it again. */
+    val syncedRest: Int? = null,
 ) {
     enum class Phase { UNAVAILABLE, IDLE, STARTING, SYNCING, PROVING, READY, FAILED }
 }
@@ -177,10 +188,20 @@ class RailgunWalletRepositoryImpl(
 
 private suspend fun MutableStateFlow<RailgunWalletState>.syncWith(session: RailgunSession): RailgunSync {
     // The scan lines describe this sync only, not whatever scan finished last.
-    update { it.copy(phase = RailgunWalletState.Phase.SYNCING, utxoScan = null, txidScan = null) }
+    update {
+        it.copy(phase = RailgunWalletState.Phase.SYNCING, utxoScan = null, txidScan = null, refreshProgress = null)
+    }
     val refreshed = session.refresh()
     val sync = RailgunSync(session.address, refreshed.balances, Clock.System.now(), refreshed.received)
-    update { it.copy(phase = RailgunWalletState.Phase.READY, sync = sync) }
+    update {
+        it.copy(
+            phase = RailgunWalletState.Phase.READY,
+            sync = sync,
+            refreshProgress = null,
+            // Its rest may have ended, and said so, before the refresh's answer came.
+            isListSyncing = refreshed.isListSyncing && (refreshed.rest == null || refreshed.rest != it.syncedRest),
+        )
+    }
     return sync
 }
 
@@ -203,6 +224,28 @@ private fun RailgunWalletState.after(event: RailgunEvent): RailgunWalletState =
 
         is RailgunEvent.Proof -> {
             copy(proof = event)
+        }
+
+        is RailgunEvent.Refresh -> {
+            copy(refreshProgress = event.progress)
+        }
+
+        is RailgunEvent.Screening -> {
+            copy(screening = event)
+        }
+
+        // The rest of a sync ended, and with it the transaction list's catch-up: its balances and sends are the newest.
+        is RailgunEvent.Synced -> {
+            copy(
+                isListSyncing = false,
+                syncedRest = event.rest,
+                sync =
+                    sync?.copy(
+                        balances = event.balances,
+                        at = Clock.System.now(),
+                        received = event.received ?: sync.received,
+                    ),
+            )
         }
 
         is RailgunEvent.Log -> {

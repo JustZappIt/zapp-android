@@ -10,6 +10,7 @@ import co.electriccoin.zcash.ui.common.atomicswap.AtomicSwapState
 import co.electriccoin.zcash.ui.common.privateusd.LocalCurrency
 import co.electriccoin.zcash.ui.common.privateusd.PrivateUsdBalanceState
 import co.electriccoin.zcash.ui.common.privateusd.PrivateUsdBalances
+import co.electriccoin.zcash.ui.common.privateusd.PrivateUsdListSync
 import co.electriccoin.zcash.ui.common.privateusd.PrivateUsdToken
 import co.electriccoin.zcash.ui.common.privateusd.toDecimal
 import co.electriccoin.zcash.ui.design.util.StringResource
@@ -102,6 +103,12 @@ internal val PrivateUsdBalanceState.firstLoad: StringResource
     get() =
         firstSyncPercent?.let { stringRes(R.string.private_usd_first_load_progress, it) }
             ?: stringRes(R.string.private_usd_first_load)
+
+/** Railgun's transaction list catching up, with how far it has come once the page reports it. */
+internal val PrivateUsdListSync.text: StringResource
+    get() =
+        percent?.let { stringRes(R.string.private_usd_list_sync_progress, it) }
+            ?: stringRes(R.string.private_usd_list_sync)
 
 /** What of [token] can be spent, in [currency], or what stands in for it until that's known. */
 internal fun PrivateUsdBalanceState.availableText(

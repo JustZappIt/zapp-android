@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -133,6 +134,11 @@ data class PrivateUsdBalanceState(
     val refreshFailed: Boolean = false,
     /** How far the wallet's first sync has come, while there's nothing to show yet. */
     val firstSyncPercent: Int? = null,
+    /**
+     * Railgun's transaction list is still catching up, with how far it has come where known: the balances stand, and
+     * the change of the wallet's own sends stays pending until it has.
+     */
+    val listSync: PrivateUsdListSync? = null,
     /** The private sends the wallet received, as the last sync that could read them found them. Never cached. */
     val received: List<PrivateUsdReceived> = emptyList(),
 ) {
@@ -140,6 +146,11 @@ data class PrivateUsdBalanceState(
     fun available(token: PrivateUsdToken): BigInteger? =
         balances?.let { known -> known.assets.firstOrNull { it.token == token }?.available ?: BigInteger.ZERO }
 }
+
+/** Railgun's transaction list catching up after a sync, [percent] done where the page reports it. */
+data class PrivateUsdListSync(
+    val percent: Int?,
+)
 
 /** A private send another Railgun wallet made to this one, in one of the deployment's dollar tokens. */
 data class PrivateUsdReceived(
@@ -228,6 +239,11 @@ class PrivateUsdBalanceRepositoryImpl(
                     }
             }
             scope.launch { showFirstSync() }
+            scope.launch {
+                railgunWalletRepository.listSync().collect { listSync ->
+                    mutableState.update { it.copy(listSync = listSync) }
+                }
+            }
         }
     }
 
@@ -425,6 +441,8 @@ internal class FirstSyncProgress(
         val notes = railgun.utxoScan
         val ids = railgun.txidScan
         isCreeping = false
+        // The page weighs each step of a refresh itself, and its number never goes back.
+        railgun.refreshProgress?.let { return (LAST_PERCENT * it.coerceIn(0f, 1f)).toInt() }
         return when {
             notes == null -> {
                 null
@@ -514,6 +532,14 @@ private fun notesSteps(vararg steps: Pair<Float, Duration>): List<NotesStep> {
     }
 }
 
+// Railgun's transaction list catching up after a sync, while it does.
+private fun RailgunWalletRepository.listSync(): Flow<PrivateUsdListSync?> =
+    state
+        .map { railgun ->
+            PrivateUsdListSync(railgun.screening?.txids?.let { (it.coerceIn(0f, 1f) * PERCENT).toInt() })
+                .takeIf { railgun.isListSyncing }
+        }.distinctUntilChanged()
+
 internal suspend fun RailgunMnemonicProvider.addressOrNull(): RailgunAddress? =
     try {
         address()
@@ -530,4 +556,5 @@ private val RPC_LAG = 30.seconds
 // On Ethereum the notes take about 60% of a first sync, and each of its 15 or so id batches leaves 85% of the rest.
 private const val NOTES_PERCENT = 60
 private const val LAST_PERCENT = 99
+private const val PERCENT = 100
 private const val ID_BATCH_LEFT = 0.85f

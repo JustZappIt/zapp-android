@@ -38,10 +38,14 @@ internal enum class RailgunMethod(
     @SerialName("openWallet")
     OPEN_WALLET(1.minutes),
 
-    // A wallet's first sync reads all of Railgun's history, half an hour or more on Ethereum, and keeps none of it
-    // until it's done; a timeout closes the page, which starts it over.
+    // A wallet's first notes scan reads all of Railgun's notes, many minutes on Ethereum without Anon's archive; a
+    // timeout closes the page, which starts it over. The transaction list catches up after the refresh returns.
     @SerialName("refresh")
     REFRESH(2.hours),
+
+    // Deletes one wallet's stored keys from a page that is never started; a reset here wipes the page's storage.
+    @SerialName("deleteWallet")
+    DELETE_WALLET(1.minutes),
 
     @SerialName("transfer")
     TRANSFER(10.minutes),
@@ -65,6 +69,8 @@ internal data class StartParams(
     val rpcUrls: List<String>,
     val poiNodeUrls: List<String>,
     val debug: Boolean,
+    /** Long catch-ups read the pool's history from Anon's archive, where the network has one. */
+    val archive: Boolean,
 )
 
 @Serializable
@@ -76,6 +82,8 @@ internal data class StartResult(
 internal class OpenWalletParams(
     val encryptionKey: String,
     val mnemonic: String,
+    /** Unix seconds when this device made the wallet's seed; a wallet the page makes skips older notes. */
+    val createdAt: Long? = null,
 )
 
 @Serializable
@@ -95,6 +103,18 @@ internal data class RefreshResult(
     val balances: Map<String, List<WireTokenAmount>>,
     /** Each entry is read on its own, so one this build can't read never fails the balances. */
     val received: JsonElement? = null,
+    val screening: String? = null,
+    val syncing: Boolean = false,
+    val rest: Int? = null,
+)
+
+/** The `synced` event: as a refresh's state, once the rest of its sync ends. */
+@Serializable
+internal data class SyncedData(
+    val rest: Int? = null,
+    val balances: Map<String, List<WireTokenAmount>> = emptyMap(),
+    val received: JsonElement? = null,
+    val screening: String? = null,
 )
 
 /** As `web/src/received.js` writes it. */
@@ -260,6 +280,9 @@ internal object RailgunProtocol {
             "log" -> Message.Event(RailgunEvent.Log(json.decodeFromJsonElement(String.serializer(), data)))
             "scan" -> Message.Event(json.decodeFromJsonElement(ScanData.serializer(), data).toEvent())
             "proof" -> Message.Event(json.decodeFromJsonElement(ProofData.serializer(), data).toEvent())
+            "refresh" -> Message.Event(json.decodeFromJsonElement(RefreshData.serializer(), data).toEvent())
+            "screening" -> Message.Event(json.decodeFromJsonElement(ScreeningData.serializer(), data).toEvent())
+            "synced" -> Message.Event(json.decodeFromJsonElement(SyncedData.serializer(), data).toEvent())
             else -> null
         }
 
@@ -287,11 +310,12 @@ internal object RailgunProtocol {
         fun toException(): RailgunException =
             when (code) {
                 Code.BAD_REQUEST -> RailgunException.Protocol(message)
+                Code.RPC_FAILED -> RailgunException.RpcFailed(message)
                 Code.FAILED -> RailgunException.Failed(message)
             }
 
         @Serializable
-        enum class Code { BAD_REQUEST, FAILED }
+        enum class Code { BAD_REQUEST, RPC_FAILED, FAILED }
     }
 
     @Serializable
@@ -309,6 +333,34 @@ internal object RailgunProtocol {
         val status: String = "",
     ) {
         fun toEvent() = RailgunEvent.Proof(progress, status)
+    }
+
+    @Serializable
+    private data class RefreshData(
+        val progress: Float = 0f,
+    ) {
+        fun toEvent() = RailgunEvent.Refresh(progress)
+    }
+
+    @Serializable
+    private data class ScreeningData(
+        val txids: Progress? = null,
+        val download: Progress? = null,
+        val proving: Progress? = null,
+        val checks: JsonElement? = null,
+    ) {
+        fun toEvent() =
+            RailgunEvent.Screening(
+                txids = txids?.progress ?: txids?.let { 0f },
+                download = download?.let { RailgunDownload(it.progress) },
+                proving = proving?.progress ?: proving?.let { 0f },
+                checks = checks != null && checks !is JsonNull,
+            )
+
+        @Serializable
+        data class Progress(
+            val progress: Float? = null,
+        )
     }
 }
 

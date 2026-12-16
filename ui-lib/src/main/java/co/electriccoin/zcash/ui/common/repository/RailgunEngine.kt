@@ -145,7 +145,7 @@ internal class RailgunEngine(
         val key = keyProvider.encryptionKey()
         val session =
             try {
-                mnemonicProvider.withMnemonic { wallet.open(network, key, it) }
+                mnemonicProvider.withMnemonic { wallet.open(network, key, it, archive = network.hasArchive) }
             } finally {
                 key.fill(0)
             }
@@ -159,8 +159,11 @@ internal class RailgunEngine(
         return session
     }
 
+    // The rest of a sync runs on in the page after its refresh answers: the transaction list catches up, then the
+    // wallet's sends are proved. Closing the page then would only leave it for the next sync to start again.
     private suspend fun closeWhenIdle() {
         delay(IDLE_CLOSE)
+        withTimeoutOrNull(REST_WAIT) { state.first { !it.isPageBusy } }
         lock.withLock { closePage() }
     }
 
@@ -184,9 +187,7 @@ internal class RailgunEngine(
     // Under the lock. With no page open there is nothing to close: its keys went with it.
     private suspend fun closePage() {
         if (wallet.session != null) wallet.close()
-        state.update {
-            it.copy(phase = RailgunWalletState.Phase.IDLE, utxoScan = null, txidScan = null, proof = null)
-        }
+        state.update { it.closed() }
     }
 
     private enum class LockState { UNLOCKED, GRACE, CLOSED }
@@ -194,17 +195,29 @@ internal class RailgunEngine(
     private companion object {
         val IDLE_CLOSE = 10.minutes
         val RESET_STOP_TIMEOUT = 5.seconds
+
+        // As long as the page itself waits for its proofs.
+        val REST_WAIT = 30.minutes
     }
 }
 
-private fun RailgunWalletState.forgotten() =
+private val RailgunWalletState.isPageBusy: Boolean
+    get() = isListSyncing || screening?.let { it.txids != null || it.proving != null || it.download != null } == true
+
+// A new page numbers its rests from 1 again.
+private fun RailgunWalletState.closed() =
     copy(
         phase = RailgunWalletState.Phase.IDLE,
-        address = null,
-        fees = null,
-        sync = null,
         utxoScan = null,
         txidScan = null,
         proof = null,
-        error = null,
+        refreshProgress = null,
+        isListSyncing = false,
+        screening = null,
+        syncedRest = null,
     )
+
+private fun RailgunWalletState.forgotten() = closed().copy(address = null, fees = null, sync = null, error = null)
+
+// Anon's archive of the pool's history serves Ethereum alone.
+private val RailgunNetwork.hasArchive: Boolean get() = this == RailgunNetwork.MAINNET
