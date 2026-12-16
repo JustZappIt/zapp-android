@@ -33,13 +33,22 @@ data class SwapDeployment(
     val zcashNetwork: SwapZcashNetwork = SwapZcashNetwork.TESTNET,
     /** Confirmations the maker waits for before it counts a deposit; a sweep home waits as long before it's done. */
     val zcashConfirmations: Int = DEFAULT_ZCASH_CONFIRMATIONS,
-    /** Where the maker's accepts get their Privacy Pass tokens; none pinned refuses a maker that asks for one. */
+    /** The issuer of the makers' retired tokens, kept only so that records written while they were taken still read. */
     val tokenIssuer: SwapTokenIssuer? = null,
     /**
      * The windows [contract] must answer before any swap of it is read; none for a lock contract, whose swaps this
      * build keeps as history and never drives. Records kept before the windows contract have none.
      */
     val windows: SwapWindows? = null,
+)
+
+/** A retired token issuer, as reverse swap records kept before tokens were retired name it. */
+@Serializable
+data class SwapTokenIssuer(
+    val url: Url,
+    val name: String,
+    val tokenKey: String,
+    val returnKey: String,
 )
 
 /** A lock contract users swapped on before the windows contract: its swaps show as history, and nothing drives them. */

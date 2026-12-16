@@ -120,8 +120,6 @@ class ReverseSwapDriver(
             }
         }
         store.active()?.takeIf { it.isAccepting }?.let { accepted(it.index) }
-        // The maker hands the accept's token back once the escrow is funded; a retired contract's maker is never asked.
-        if (snapshot.funding != null && !deployment.retired) maker.collectReverseToken(snapshot.swapId)
         return store.active()
     }
 
@@ -421,8 +419,8 @@ internal class ReverseSwapOpening(
     private val lock: Mutex,
 ) {
     /**
-     * The maker's acceptance of [record]'s quote, kept so that it's never asked for again: a token pays for each. A
-     * refusal another try wouldn't change ends the conversion, before anything is paid.
+     * The maker's acceptance of [record]'s quote, kept so that it's never asked for again. A refusal another try
+     * wouldn't change ends the conversion, before anything is paid.
      */
     suspend fun accept(record: ReverseSwapRecord) {
         val accepted =
@@ -676,10 +674,6 @@ private val ENDS_ACCEPTANCE =
         AtomicSwapBlock.MISMATCH,
         AtomicSwapBlock.MAKER_BUSY,
         AtomicSwapBlock.QUOTE_EXPIRED,
-        AtomicSwapBlock.TOKENS_EXHAUSTED,
-        AtomicSwapBlock.TOKENS_REFUSED,
-        AtomicSwapBlock.TOKENS_DEVICE_REFUSED,
-        AtomicSwapBlock.TOKENS_NEED_TOR,
     )
 
 // The maker's refusals that no other try would change; an internal error may have accepted, so it's tried again.
@@ -691,10 +685,6 @@ private fun lastWord(code: SwapErrorCode): AtomicSwapBlockedException? =
 
         SwapErrorCode.UNKNOWN_QUOTE -> {
             AtomicSwapBlockedException(AtomicSwapBlock.QUOTE_EXPIRED, "the maker no longer has the quote")
-        }
-
-        SwapErrorCode.TOKEN_REQUIRED -> {
-            AtomicSwapBlockedException(AtomicSwapBlock.TOKENS_REFUSED, "the maker turned down the token")
         }
 
         SwapErrorCode.REJECTED,

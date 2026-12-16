@@ -72,7 +72,6 @@ abstract class ReverseSwapDriverFixtures {
         /** Refunds the relayer answers `503` before it takes one. */
         var busyRefunds = 0
         var accepts = 0
-        var tokenCollects = 0
         var prepares = 0
         var saves = 0
         var readyCalls = 0
@@ -192,10 +191,6 @@ abstract class ReverseSwapDriverFixtures {
             return SwapAccepted(record.swapId, record.quote.readyDeadline, record.quote.refundAfter, acceptTicket)
         }
 
-        override suspend fun collectReverseToken(swapId: SwapId) {
-            tokenCollects++
-        }
-
         override suspend fun quote(
             amount: Usdc6,
             payout: Address,
@@ -207,8 +202,6 @@ abstract class ReverseSwapDriverFixtures {
             swapId: SwapId,
             acceptance: SwapAcceptance,
         ) = error("forward only")
-
-        override suspend fun collectToken(swapId: SwapId) = error("forward only")
 
         override suspend fun terms() = RelayerTerms(relayer, ChainId(11_155_111), CONTRACT, relayerFee)
 

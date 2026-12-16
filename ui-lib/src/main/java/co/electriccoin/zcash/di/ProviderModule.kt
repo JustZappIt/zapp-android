@@ -9,7 +9,6 @@ import co.electriccoin.zcash.ui.common.atomicswap.AtomicSwapRecords
 import co.electriccoin.zcash.ui.common.atomicswap.AtomicSwapScheduler
 import co.electriccoin.zcash.ui.common.atomicswap.AtomicSwapSessions
 import co.electriccoin.zcash.ui.common.atomicswap.AtomicSwapStoreImpl
-import co.electriccoin.zcash.ui.common.atomicswap.AtomicSwapTokens
 import co.electriccoin.zcash.ui.common.atomicswap.AtomicSwapZcashImpl
 import co.electriccoin.zcash.ui.common.atomicswap.AtomicSwapZcashInfo
 import co.electriccoin.zcash.ui.common.atomicswap.JointAccounts
@@ -18,7 +17,6 @@ import co.electriccoin.zcash.ui.common.atomicswap.ReverseSwapRecords
 import co.electriccoin.zcash.ui.common.atomicswap.ReverseSwapStoreImpl
 import co.electriccoin.zcash.ui.common.atomicswap.ReverseSwapZcashImpl
 import co.electriccoin.zcash.ui.common.atomicswap.SwapKeyring
-import co.electriccoin.zcash.ui.common.atomicswap.SwapTokenStoreImpl
 import co.electriccoin.zcash.ui.common.atomicswap.SwapUpgradePause
 import co.electriccoin.zcash.ui.common.atomicswap.SwapZcashTransactions
 import co.electriccoin.zcash.ui.common.pricing.provider.HistoricalPriceCacheProvider
@@ -168,7 +166,6 @@ import xyz.justzappit.offramp.atomicswap.AtomicSwapZcash
 import xyz.justzappit.offramp.atomicswap.ReverseSwapKeys
 import xyz.justzappit.offramp.atomicswap.ReverseSwapStore
 import xyz.justzappit.offramp.atomicswap.ReverseSwapZcash
-import xyz.justzappit.offramp.atomicswap.SwapTokenStore
 import xyz.justzappit.offramp.config.P2pConfigProvider
 import xyz.justzappit.offramp.config.P2pNetworkConfig
 import xyz.justzappit.offramp.config.P2pNetworks
@@ -553,11 +550,8 @@ val providerModule =
                 reverseZcash = get(),
                 reverseStore = get(),
                 wallet = get(),
-                tokens = get(),
             )
         }
-        singleOf(::SwapTokenStoreImpl) bind SwapTokenStore::class
-        single { AtomicSwapTokens(get(), get(), get()) }
         // No retries: a quote is single-use and an accept or claim that timed out may have landed.
         // Minutes of timeout, since an accept waits for the maker's `open` and a relayer for a receipt.
         single(named(ATOMIC_SWAP_HTTP)) {
