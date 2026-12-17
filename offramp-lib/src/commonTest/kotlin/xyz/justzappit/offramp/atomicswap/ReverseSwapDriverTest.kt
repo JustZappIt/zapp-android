@@ -511,7 +511,6 @@ class ReverseSwapDriverTest : ReverseSwapDriverFixtures() {
             assertEquals(1, h.forgets)
             assertTrue(h.relayed.isEmpty())
             assertEquals(0, h.accepts)
-            assertEquals(0, h.tokenCollects, "a retired contract's maker is never asked")
         }
 
     @Test

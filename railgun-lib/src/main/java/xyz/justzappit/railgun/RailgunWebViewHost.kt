@@ -94,6 +94,8 @@ internal class RailgunWebViewHost(
             // The page loads only its own assets, and what it fetches is fixed by its CSP: Safe Browsing would
             // check those URLs with Google's service, which is a report of the RPC hosts and nothing gained.
             settings.safeBrowsingEnabled = false
+            // The same for every phone: the platform's names the device and its build.
+            settings.userAgentString = RailgunRequests.USER_AGENT
             webChromeClient = Chrome()
         }
 
@@ -190,6 +192,9 @@ internal class RailgunWebViewHost(
             request: WebResourceRequest
         ): WebResourceResponse? {
             val url = request.url
+            if (RailgunArchiveFetch.handles(url.scheme, url.host, url.port, request.method)) {
+                return RailgunArchiveFetch.fetch(url)
+            }
             return when (RailgunRequests.route(url.scheme, url.host, url.port)) {
                 RailgunRequests.Route.OWN_ASSET -> assets.shouldInterceptRequest(url) ?: refusal(NOT_FOUND)
                 RailgunRequests.Route.ALLOWED -> null
@@ -284,6 +289,7 @@ internal object RailgunRequests {
     const val ASSETS_DIR = "railgun/"
     const val ASSETS_PATH = "/assets/$ASSETS_DIR"
     const val PAGE_URL = "$PAGE_ORIGIN${ASSETS_PATH}index.html"
+    const val USER_AGENT = "Mozilla/5.0"
     private const val HTTPS = "https"
     private const val DEFAULT_PORT = -1
 

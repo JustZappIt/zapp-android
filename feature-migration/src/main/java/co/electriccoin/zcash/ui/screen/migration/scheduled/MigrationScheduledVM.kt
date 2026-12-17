@@ -14,7 +14,7 @@ import co.electriccoin.zcash.ui.common.model.migration.LiveMigrationSnapshot
 import co.electriccoin.zcash.ui.common.model.migration.MigrationMode
 import co.electriccoin.zcash.ui.common.model.migration.MigrationTransferFailureState
 import co.electriccoin.zcash.ui.common.model.migration.formatMigrationDuration
-import co.electriccoin.zcash.ui.common.model.migration.isMigrationPausedForNu7
+import co.electriccoin.zcash.ui.common.model.migration.isMigrationPausedForUpgrade
 import co.electriccoin.zcash.ui.common.model.migration.migrationFailureMessage
 import co.electriccoin.zcash.ui.common.model.mutableLce
 import co.electriccoin.zcash.ui.common.model.stateIn
@@ -151,7 +151,7 @@ class MigrationScheduledVM(
             failureSheet.update {
                 MigrationTransferFailureState(
                     message =
-                        if (e.isMigrationPausedForNu7()) {
+                        if (e.isMigrationPausedForUpgrade()) {
                             stringRes(R.string.ironwood_migration_paused_message)
                         } else {
                             stringRes(DesignR.string.migrationScheduled_finalizeErrorMessage)

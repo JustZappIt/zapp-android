@@ -172,6 +172,7 @@ class PrivateUsdVM(
         when {
             balance.isRefreshing && balance.balances == null -> balance.firstLoad
             balance.isRefreshing -> stringRes(R.string.private_usd_updating)
+            balance.listSync != null -> balance.listSync.text
             else -> balance.updatedAt?.let { stringRes(R.string.private_usd_updated, dateTime(it)) }
         }
 

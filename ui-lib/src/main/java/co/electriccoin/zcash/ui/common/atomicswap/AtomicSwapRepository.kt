@@ -83,7 +83,6 @@ internal class AtomicSwapRepositoryImpl(
     private val scheduler: AtomicSwapScheduler,
     notifier: AtomicSwapNotifier,
     private val spendGuard: PrivateUsdSpendGuard,
-    private val tokens: AtomicSwapTokens,
     private val upgradePause: SwapUpgradePause,
     scope: CoroutineScope = swapScope(),
     private val driverLock: Mutex = Mutex(),
@@ -91,7 +90,7 @@ internal class AtomicSwapRepositoryImpl(
     private val runner: SwapConversionRunner<AtomicSwapRecord> =
         SwapConversionRunner(
             conversions =
-                AtomicSwapConversions(sessions, driverLock, store, zcash, scheduler, notifier, payouts, tokens),
+                AtomicSwapConversions(sessions, driverLock, store, zcash, scheduler, notifier, payouts),
             scheduler = scheduler,
             notifier = notifier,
             scope = scope,
@@ -122,7 +121,6 @@ internal class AtomicSwapRepositoryImpl(
         }
 
     override suspend fun quote(requested: Usdc6): AtomicSwapQuote {
-        tokens.prefetch()
         reverse.requireNotUnderWay()
         val offer = driverLock.withLock { sessions.forward(checkNotNull(deployment)).quote(requested) }
         return AtomicSwapQuote(offer, zcash.depositFee(offer))
@@ -168,7 +166,6 @@ internal class AtomicSwapConversions(
     private val scheduler: AtomicSwapScheduler,
     private val notifier: AtomicSwapNotifier,
     private val payouts: AtomicSwapPayouts,
-    private val tokens: AtomicSwapTokens,
 ) : SwapConversions<AtomicSwapRecord> {
     private var wakesFor: Pair<Long, Long>? = null
     private var lateWakeFor: Long? = null
@@ -200,7 +197,6 @@ internal class AtomicSwapConversions(
         return when (step) {
             is AtomicSwapStep.Finished -> {
                 announce(step.outcome)
-                tokens.prefetch()
                 SwapLoopStep.Over
             }
 

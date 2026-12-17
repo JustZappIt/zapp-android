@@ -34,4 +34,9 @@ sealed class RailgunException(
     class Failed(
         message: String
     ) : RailgunException(message)
+
+    /** A sync failed while the Ethereum RPC didn't answer. */
+    class RpcFailed(
+        message: String
+    ) : RailgunException(message)
 }

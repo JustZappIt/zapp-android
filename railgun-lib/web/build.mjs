@@ -3,10 +3,15 @@ import { build } from 'esbuild';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { artifactMirror } from './artifact-mirror-plugin.mjs';
+import { engineHooks } from './engine-hooks-plugin.mjs';
 import { sepoliaList } from './sepolia-list-plugin.mjs';
 
 const require = createRequire(import.meta.url);
-const out = path.resolve('../src/main/assets/railgun');
+// From this file, not the working directory: the output is deleted before each build.
+const here = path.dirname(fileURLToPath(import.meta.url));
+const out = path.join(here, '../src/main/assets/railgun');
 
 // wasm-bindgen's loaders fetch these next to the bundle (`new URL(file, import.meta.url)`).
 const wasm = [
@@ -32,16 +37,42 @@ const browserBuilds = {
   },
 };
 
+const target = ['chrome100'];
+
+// The note keys worker (src/note-keys.js), bundled on its own and put in place of src/note-keys-worker-source.js.
+const worker = await build({
+  absWorkingDir: here,
+  entryPoints: ['src/note-keys-worker.js'],
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target,
+  minify: true,
+  legalComments: 'none',
+  write: false,
+  logLevel: 'warning',
+});
+const noteKeysWorker = {
+  name: 'note-keys-worker',
+  setup(build) {
+    build.onLoad({ filter: /src[\\/]note-keys-worker-source\.js$/ }, () => ({
+      contents: `export default ${JSON.stringify(worker.outputFiles[0].text)};`,
+      loader: 'js',
+    }));
+  },
+};
+
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
 const result = await build({
+  absWorkingDir: here,
   entryPoints: ['src/index.js'],
   outfile: path.join(out, 'railgun.js'),
   bundle: true,
   format: 'esm',
   platform: 'browser',
-  target: ['chrome100'],
+  target,
   minify: true,
   legalComments: 'external',
   metafile: true,
@@ -54,12 +85,14 @@ const result = await build({
     crypto: 'crypto-browserify',
     stream: 'stream-browserify',
   },
-  // Sepolia's transaction list comes from our repaired copy.
-  plugins: [browserBuilds, sepoliaList],
+  // The SDK's circuit artifacts come from its own gateway, and from our mirror when that fails; Sepolia's transaction
+  // list comes from our repaired copy; parts of the engine's sync run the page's code (engine-hooks-plugin.mjs), and
+  // its note keys are worked out in a worker.
+  plugins: [browserBuilds, artifactMirror, sepoliaList, engineHooks, noteKeysWorker],
   logLevel: 'warning',
 });
 
-await copyFile('src/index.html', path.join(out, 'index.html'));
+await copyFile(path.join(here, 'src/index.html'), path.join(out, 'index.html'));
 for (const file of wasm) {
   await copyFile(require.resolve(file), path.join(out, path.basename(file)));
 }

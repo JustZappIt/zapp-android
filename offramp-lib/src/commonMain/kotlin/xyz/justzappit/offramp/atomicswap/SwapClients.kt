@@ -59,12 +59,6 @@ interface SwapMaker {
         swapId: SwapId,
         acceptance: SwapAcceptance
     ): SwapAccepted
-
-    /** Holds the token forward swap [swapId]'s accept paid with, if handed back; a failed read is tried again later. */
-    suspend fun collectToken(swapId: SwapId)
-
-    /** As [collectToken], for a reverse swap. */
-    suspend fun collectReverseToken(swapId: SwapId)
 }
 
 /**
@@ -128,14 +122,10 @@ interface SwapRelayer {
     ): Sent
 }
 
-/**
- * The maker over HTTP, on a client that never retries: quotes are single-use, and a timed-out accept may open. An
- * accept the maker asks a token for goes again with one from [tokens], which the swap hands back once paid into.
- */
+/** The maker over HTTP, on a client that never retries: quotes are single-use, and a timed-out accept may open. */
 class MakerClient(
     http: HttpClient,
     baseUrl: Url,
-    private val tokens: SwapTokenSource = NO_TOKENS,
 ) : SwapMaker {
     private val service = SwapService(http, baseUrl, AtomicSwapService.MAKER)
 
@@ -158,7 +148,7 @@ class MakerClient(
         quoteId: String,
         swapId: SwapId,
         acceptance: SwapAcceptance
-    ): SwapAccepted = service.accept("/v1/quote/$quoteId/accept", swapId, acceptance, tokens)
+    ): SwapAccepted = service.accept("/v1/quote/$quoteId/accept", acceptance)
 
     override suspend fun quoteReverse(
         amount: Usdc6,
@@ -177,27 +167,7 @@ class MakerClient(
         quoteId: String,
         swapId: SwapId,
         acceptance: SwapAcceptance
-    ): SwapAccepted = service.accept("/v1/reverse/quote/$quoteId/accept", swapId, acceptance, tokens)
-
-    override suspend fun collectToken(swapId: SwapId) = collect(swapId, "/v1/swaps/${swapId.hex}")
-
-    override suspend fun collectReverseToken(swapId: SwapId) = collect(swapId, "/v1/reverse/swaps/${swapId.hex}")
-
-    // Read only while a token is awaited back, and again at the swap's next step if the maker didn't answer: everything
-    // else about the swap is read from the chain.
-    private suspend fun collect(
-        swapId: SwapId,
-        path: String
-    ) {
-        if (!tokens.awaitsReturn(swapId)) return
-        val status =
-            try {
-                service.get(path, MakerSwapStatus.serializer())
-            } catch (_: AtomicSwapHttpException) {
-                return
-            }
-        tokens.collect(swapId, status.tokenReturn)
-    }
+    ): SwapAccepted = service.accept("/v1/reverse/quote/$quoteId/accept", acceptance)
 
     // The maker counts a quote's amount in `u32` token base units.
     private fun Usdc6.units(): Long {
@@ -324,57 +294,34 @@ internal class SwapService(
     ): T {
         val payload = json.encodeToString(request, body)
         var waited = Duration.ZERO
-        var delivered = deliver(path, payload, isQuick, authorization = null, ticket)
+        var delivered = deliver(path, payload, isQuick, ticket)
         while (isPatient && delivered.status == HttpStatusCode.ServiceUnavailable) {
             val wait = delivered.retryAfter?.takeIf { it <= BUSY_WAIT && waited + it <= BUSY_PATIENCE } ?: break
             waited += wait
             delay(wait)
-            delivered = deliver(path, payload, isQuick, authorization = null, ticket)
+            delivered = deliver(path, payload, isQuick, ticket)
         }
         return read(delivered, answer, check)
     }
 
-    /**
-     * An accept, which the maker may ask a token for: then it goes again with one from [tokens] and a request for it
-     * back, and with the next token while the maker refuses the one sent, [PAID_ATTEMPTS] times at most.
-     */
+    /** An accept, sent once: a timed-out one may have opened the swap. */
     suspend fun accept(
         path: String,
-        swapId: SwapId,
         acceptance: SwapAcceptance,
-        tokens: SwapTokenSource,
     ): SwapAccepted {
-        val unpaid = json.encodeToString(SwapAcceptance.serializer(), acceptance)
-        var answer = deliver(path, unpaid, isQuick = false, authorization = null)
-        var paid = 0
-        while (paid < PAID_ATTEMPTS && answer.status == HttpStatusCode.Unauthorized) {
-            val challenge = answer.challenge ?: break
-            val payment = tokens.pay(swapId, challenge)
-            val body = json.encodeToString(SwapAcceptance.serializer(), acceptance.copy(tokenRequest = payment.request))
-            answer =
-                try {
-                    deliver(path, body, isQuick = false, payment.authorization)
-                } catch (e: AtomicSwapHttpException.Unreachable) {
-                    tokens.settle(payment, status = null)
-                    throw e
-                }
-            tokens.settle(payment, answer.status)
-            paid++
-        }
-        return read(answer, SwapAccepted.serializer()) {}
+        val payload = json.encodeToString(SwapAcceptance.serializer(), acceptance)
+        return read(deliver(path, payload, isQuick = false), SwapAccepted.serializer()) {}
     }
 
     private suspend fun deliver(
         path: String,
         payload: String,
         isQuick: Boolean,
-        authorization: String?,
         ticket: String? = null,
     ): Answer =
         exchange {
             http.post(url(path)) {
                 if (isQuick) quick()
-                authorization?.let { header(HttpHeaders.Authorization, it) }
                 ticket?.let { header(TICKET_HEADER, it) }
                 contentType(ContentType.Application.Json)
                 setBody(payload)
@@ -395,7 +342,6 @@ internal class SwapService(
                 Answer(
                     it.status,
                     it.bodyAsText(),
-                    it.headers[HttpHeaders.WWWAuthenticate],
                     it.headers[HttpHeaders.RetryAfter]?.let(::delaySeconds),
                 )
             }
@@ -440,14 +386,11 @@ internal class SwapService(
     private class Answer(
         val status: HttpStatusCode,
         val body: String,
-        /** RFC 9577's challenge, on a refusal that a token would pay for. */
-        val challenge: String?,
         val retryAfter: Duration?,
     )
 
     private companion object {
         const val ERROR_EXCERPT = 200
-        const val PAID_ATTEMPTS = 3
 
         /** zecswap-api's `TICKET_HEADER`, which every relayer request for a swap carries its ticket in. */
         const val TICKET_HEADER = "ZecSwap-Ticket"

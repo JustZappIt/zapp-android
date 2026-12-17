@@ -125,7 +125,7 @@ need to regenerate them after changing its JavaScript:
 ### Atomic swap dependency
 
 Private USD also requires `../zecSwap/android` (or `zecSwap/android` inside this checkout).
-Clone `https://github.com/JustZappIt/zecSwap.git` into `../zecSwap`, then check out the
+Clone `https://github.com/ChinmayGopal931/zecSwap.git` into `../zecSwap`, then check out the
 `zecSwap` commit in `.zapp-deps`. The pinned repository includes the Kotlin wrapper and
 prebuilt Android native libraries, so app builds do not require a Rust toolchain.
 

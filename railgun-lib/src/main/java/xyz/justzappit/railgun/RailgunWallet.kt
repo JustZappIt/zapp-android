@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import xyz.justzappit.evm.util.toHex
 import java.math.BigInteger
+import kotlin.time.Instant
 
 /** Railgun's wallet SDK in a hidden WebView, one engine and wallet per page; `debug` makes the page inspectable. */
 class RailgunWallet(
@@ -30,11 +31,17 @@ class RailgunWallet(
     /** The wallet [open] opened, until its page closes or its renderer dies. */
     val session: RailgunSession? get() = opened?.takeIf { it.isOpen }
 
-    /** Starts the engine on a fresh page and opens [mnemonic]'s wallet; the page closes if any step fails. */
+    /**
+     * Starts the engine on a fresh page and opens [mnemonic]'s wallet; the page closes if any step fails. A wallet
+     * the page makes for the first time skips the notes from before [createdAt], when this device made its seed; a
+     * restored seed has none. [archive] reads long catch-ups from Anon's archive where the network has one.
+     */
     suspend fun open(
         network: RailgunNetwork,
         encryptionKey: ByteArray,
         mnemonic: CharArray,
+        createdAt: Instant? = null,
+        archive: Boolean = false,
     ): RailgunSession {
         require(encryptionKey.size == ENCRYPTION_KEY_BYTES) { "the key must be $ENCRYPTION_KEY_BYTES bytes" }
         opened = null
@@ -44,14 +51,14 @@ class RailgunWallet(
             val started =
                 page.request(
                     RailgunMethod.START,
-                    StartParams(network, network.rpcUrls, listOf(RailgunEndpoints.POI_NODE_URL), debug),
+                    StartParams(network, network.rpcUrls, listOf(RailgunEndpoints.POI_NODE_URL), debug, archive),
                     StartParams.serializer(),
                     StartResult.serializer(),
                 )
             val wallet =
                 page.request(
                     RailgunMethod.OPEN_WALLET,
-                    OpenWalletParams(encryptionKey.toHex(), mnemonic.concatToString()),
+                    OpenWalletParams(encryptionKey.toHex(), mnemonic.concatToString(), createdAt?.epochSeconds),
                     OpenWalletParams.serializer(),
                     OpenWalletResult.serializer(),
                 )
@@ -90,19 +97,18 @@ class RailgunSession internal constructor(
     val isOpen: Boolean get() = page.isOpen
 
     /**
-     * Syncs to the chain's tip, asks the screening nodes about new notes, and returns the balances and the private
-     * sends the wallet received.
+     * Scans the notes to the chain's tip, asks the screening nodes about new ones, and returns the balances and the
+     * private sends the wallet received. The rest of the sync runs on in the page, and ends with [RailgunEvent.Synced].
      */
     suspend fun refresh(): RailgunRefresh {
         val result = page.request(RailgunMethod.REFRESH, EMPTY, RefreshResult.serializer())
-        val balances =
-            result.balances
-                .mapNotNull { (name, amounts) ->
-                    RailgunBalanceBucket.entries.firstOrNull { it.wireName == name }?.let { bucket ->
-                        bucket to amounts.map { RailgunTokenAmount(it.token, it.amount) }
-                    }
-                }.toMap()
-        return RailgunRefresh(RailgunBalances(balances), result.received?.let(::receivedSends))
+        return RailgunRefresh(
+            balances = result.balances.toBalances(),
+            received = result.received?.let(::receivedSends),
+            isListSyncing = result.syncing,
+            isScreeningFailed = result.screening == SCREENING_FAILED,
+            rest = result.rest,
+        )
     }
 
     /** What [broadcaster] charges to send [transfer], from the SDK's estimate of its gas; nothing is proved. */
@@ -178,6 +184,21 @@ class RailgunSession internal constructor(
         val EMPTY = JsonObject(emptyMap())
     }
 }
+
+internal fun SyncedData.toEvent() =
+    RailgunEvent.Synced(rest, balances.toBalances(), received?.let(::receivedSends), screening == SCREENING_FAILED)
+
+private const val SCREENING_FAILED = "failed"
+
+// A bucket this build doesn't know is left out.
+private fun Map<String, List<WireTokenAmount>>.toBalances() =
+    RailgunBalances(
+        mapNotNull { (name, amounts) ->
+            RailgunBalanceBucket.entries.firstOrNull { it.wireName == name }?.let { bucket ->
+                bucket to amounts.map { RailgunTokenAmount(it.token, it.amount) }
+            }
+        }.toMap()
+    )
 
 // A history the page couldn't read is null; an entry this build can't read is left out, never failing the balances.
 private fun receivedSends(history: JsonElement): List<RailgunReceivedSend>? =

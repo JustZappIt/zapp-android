@@ -7,6 +7,7 @@ import co.electriccoin.zcash.ui.common.privateusd.PrivateUsdTokens
 import co.electriccoin.zcash.ui.common.privateusd.Sepolia
 import co.electriccoin.zcash.ui.common.privateusd.privateUsdToken
 import co.electriccoin.zcash.ui.screen.privateusd.toUsd
+import io.ktor.http.Url
 import kotlinx.serialization.json.Json
 import org.junit.Test
 import xyz.justzappit.evm.types.Address
@@ -93,15 +94,17 @@ class AtomicSwapSessionsTest {
     @Test
     fun `the hosted testnet is written with its windows, and records kept before read as they were`() {
         val current = AtomicSwapTestnet.deployment.swap
-        val issuer = checkNotNull(current.tokenIssuer)
-        assertEquals(current(issuer), storeJson.encodeToString(SwapDeployment.serializer(), current))
+        assertEquals(current(), storeJson.encodeToString(SwapDeployment.serializer(), current))
+        assertEquals(
+            current.copy(tokenIssuer = TESTNET_ISSUER),
+            storeJson.decodeFromString(SwapDeployment.serializer(), current(TESTNET_ISSUER)),
+        )
         assertEquals(
             current.copy(
                 contract = Address.parse("0xbd9a37f47a988aefc4d80395727f41feb698e225"),
                 token = Sepolia.RETIRED_TEST_USD,
                 escrowConfirmations = 3,
                 zcashConfirmations = 3,
-                tokenIssuer = null,
                 windows = null,
             ),
             storeJson.decodeFromString(SwapDeployment.serializer(), KEPT),
@@ -111,25 +114,31 @@ class AtomicSwapSessionsTest {
     @Test
     fun `the retired testnet reads as its records kept it`() {
         val retired = AtomicSwapTestnet.retired.swap
-        val json = retiredJson(checkNotNull(retired.tokenIssuer))
-        assertEquals(json, storeJson.encodeToString(SwapDeployment.serializer(), retired))
-        assertEquals(retired, storeJson.decodeFromString(SwapDeployment.serializer(), json))
+        assertEquals(retiredJson(), storeJson.encodeToString(SwapDeployment.serializer(), retired))
+        assertEquals(
+            retired.copy(tokenIssuer = TESTNET_ISSUER),
+            storeJson.decodeFromString(SwapDeployment.serializer(), retiredJson(TESTNET_ISSUER)),
+        )
     }
 
     @Test
-    fun `the hosted mainnet is written with its network, confirmations, issuer and windows`() {
+    fun `the hosted mainnet is written with its network, confirmations and windows`() {
         val mainnet = AtomicSwapMainnet.deployment.swap
-        val json = mainnet(checkNotNull(mainnet.tokenIssuer))
-        assertEquals(json, storeJson.encodeToString(SwapDeployment.serializer(), mainnet))
-        assertEquals(mainnet, storeJson.decodeFromString(SwapDeployment.serializer(), json))
+        assertEquals(mainnet(), storeJson.encodeToString(SwapDeployment.serializer(), mainnet))
+        assertEquals(
+            mainnet.copy(tokenIssuer = MAINNET_ISSUER),
+            storeJson.decodeFromString(SwapDeployment.serializer(), mainnet(MAINNET_ISSUER)),
+        )
     }
 
     @Test
     fun `a record the mainnet beta kept reads as the retired mainnet deployment`() {
         val retired = AtomicSwapMainnet.retired.swap
-        val kept = beta(checkNotNull(retired.tokenIssuer))
-        assertEquals(retired, storeJson.decodeFromString(SwapDeployment.serializer(), kept))
-        assertEquals(kept, storeJson.encodeToString(SwapDeployment.serializer(), retired))
+        assertEquals(
+            retired.copy(tokenIssuer = MAINNET_ISSUER),
+            storeJson.decodeFromString(SwapDeployment.serializer(), beta(MAINNET_ISSUER)),
+        )
+        assertEquals(beta(), storeJson.encodeToString(SwapDeployment.serializer(), retired))
     }
 
     private fun record(deployment: AtomicSwapDeployment): AtomicSwapRecord {
@@ -158,23 +167,43 @@ class AtomicSwapSessionsTest {
                 """"maker":"0x2bac02b5032e9092493814c705f156b49e288922",""" +
                 """"relayer":"0xd9633572041886fa7584a2e12f36c8c7f1126412"}"""
 
+        // Reverse records kept while the makers took tokens name their issuer; nothing written since does.
+        val TESTNET_ISSUER =
+            SwapTokenIssuer(
+                Url("https://zecswap-testnet.pepeman931.workers.dev/issuer"),
+                "zecswap-testnet-issuer",
+                "token-key",
+                "return-key",
+            )
+        val MAINNET_ISSUER =
+            SwapTokenIssuer(
+                Url("https://zecswap-mainnet.pepeman931.workers.dev/issuer"),
+                "zecswap-mainnet-issuer",
+                "token-key",
+                "return-key",
+            )
+
+        fun issuerJson(issuer: SwapTokenIssuer?) =
+            issuer
+                ?.let {
+                    ""","tokenIssuer":{"url":"${it.url}","name":"${it.name}",""" +
+                        """"tokenKey":"${it.tokenKey}","returnKey":"${it.returnKey}"}"""
+                }.orEmpty()
+
         // The testnet lock contract's deployment as reverse records kept it.
-        fun retiredJson(issuer: SwapTokenIssuer) =
+        fun retiredJson(issuer: SwapTokenIssuer? = null) =
             KEPT
                 .replace("0xbd9a37f47a988aefc4d80395727f41feb698e225", "0xd75efc6a157cc0a95f66962da86ddf35d9f2617c")
-                .removeSuffix("}") + ""","confirmations":2,"zcashConfirmations":2,""" +
-                """"tokenIssuer":{"url":"https://zecswap-testnet.pepeman931.workers.dev/issuer",""" +
-                """"name":"zecswap-testnet-issuer","tokenKey":"${issuer.tokenKey}",""" +
-                """"returnKey":"${issuer.returnKey}"}}"""
+                .removeSuffix("}") + ""","confirmations":2,"zcashConfirmations":2""" + issuerJson(issuer) + "}"
 
-        fun current(issuer: SwapTokenIssuer) =
+        fun current(issuer: SwapTokenIssuer? = null) =
             retiredJson(issuer)
                 .replace("0xd75efc6a157cc0a95f66962da86ddf35d9f2617c", "0x459b0a69e0f736666b66a3ffe0fc17c11f05980d")
                 .replace("0x5764d0044bef5aa839e0ddafe2073421101b9ed8", "0x64c4a5cb09fe0b706d4cf24dc0a45fff275d727c")
                 .removeSuffix("}") + ""","windows":{"min":1800,"late":3600}}"""
 
         // Its escrows take the default 3 confirmations, so none are written.
-        fun beta(issuer: SwapTokenIssuer) =
+        fun beta(issuer: SwapTokenIssuer? = null) =
             """{"makerUrl":"https://zecswap-mainnet.pepeman931.workers.dev/maker",""" +
                 """"relayerUrl":"https://zecswap-mainnet.pepeman931.workers.dev/relayer",""" +
                 """"rpcUrl":"https://ethereum-rpc.publicnode.com","chainId":1,""" +
@@ -183,12 +212,9 @@ class AtomicSwapSessionsTest {
                 """"railgun":"0xfa7093cdd9ee6932b4eb2c9e1cde7ce00b1fa4b9",""" +
                 """"maker":"0x4370eeaa6becf1daef21deeb0379eb7f6caef7ef",""" +
                 """"relayer":"0xcbcb5f57c79c88a0e4bb450289de2088958a017f",""" +
-                """"zcashNetwork":"mainnet","zcashConfirmations":2,""" +
-                """"tokenIssuer":{"url":"https://zecswap-mainnet.pepeman931.workers.dev/issuer",""" +
-                """"name":"zecswap-mainnet-issuer","tokenKey":"${issuer.tokenKey}",""" +
-                """"returnKey":"${issuer.returnKey}"}}"""
+                """"zcashNetwork":"mainnet","zcashConfirmations":2""" + issuerJson(issuer) + "}"
 
-        fun mainnet(issuer: SwapTokenIssuer) =
+        fun mainnet(issuer: SwapTokenIssuer? = null) =
             beta(issuer)
                 .replace("0x4708d7d36992b7e33ad97a1ab0a31c3ac6c4fe6d", "0xeb3a00bcb6c9ff626fe57a5dbbdcf01730e7898f")
                 .removeSuffix("}") + ""","windows":{"min":3600,"late":86400}}"""
