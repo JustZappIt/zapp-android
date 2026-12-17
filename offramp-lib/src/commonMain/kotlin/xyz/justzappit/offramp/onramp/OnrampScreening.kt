@@ -12,6 +12,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
@@ -102,6 +103,9 @@ sealed interface OnrampScreeningOutcome {
     data object Unavailable : OnrampScreeningOutcome
 }
 
+/** The Origin every call to P2P's fraud engine carries, which it requires from 2026-12-18: the app's own, fixed. */
+internal const val SCREENING_ORIGIN = "https://justzappit.xyz"
+
 /**
  * Files the device-screening record that merchants gate on.
  *
@@ -170,6 +174,7 @@ class OnrampScreeningClient(
         val response =
             httpClient.post("${config.apiUrl.trimEnd('/')}$PATH_ACTIVITY_LOGS") {
                 contentType(ContentType.Application.Json)
+                header(HttpHeaders.Origin, SCREENING_ORIGIN)
                 signedHeaders(signer, ACTION_ACTIVITY_LOG).forEach { (name, value) -> header(name, value) }
                 setBody(
                     Json.encodeToString(
@@ -231,6 +236,7 @@ class OnrampScreeningClient(
         val response =
             httpClient.patch("${config.apiUrl.trimEnd('/')}$PATH_LINK_ORDER") {
                 contentType(ContentType.Application.Json)
+                header(HttpHeaders.Origin, SCREENING_ORIGIN)
                 signedHeaders(signer, ACTION_LINK_ORDER).forEach { (name, value) -> header(name, value) }
                 setBody(
                     Json.encodeToString(

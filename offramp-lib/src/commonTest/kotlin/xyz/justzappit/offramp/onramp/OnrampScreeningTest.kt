@@ -286,6 +286,7 @@ class OnrampScreeningTest {
 
             val request = checkNotNull(sent)
             assertEquals("/api/v1/activity-logs", request.url.encodedPath)
+            assertEquals(SCREENING_ORIGIN, request.headers[HttpHeaders.Origin], "the engine refuses calls without it")
             assertEquals(
                 "buy_order",
                 request
@@ -336,12 +337,15 @@ class OnrampScreeningTest {
     fun `a linked order says nothing at all`() =
         runTest {
             var reported: String? = null
+            var sent: HttpRequestData? = null
             clientAnswering(
                 body = """{"ok":true}""",
                 onLinkFailed = { reported = it },
+                record = { sent = it },
             ).linkOrder(signer, JsonPrimitive("a-1"), orderId = bigIntegerValueOf(7))
 
             assertNull(reported)
+            assertEquals(SCREENING_ORIGIN, checkNotNull(sent).headers[HttpHeaders.Origin])
         }
 
     private fun HttpRequestData.envelope(): JsonObject =
