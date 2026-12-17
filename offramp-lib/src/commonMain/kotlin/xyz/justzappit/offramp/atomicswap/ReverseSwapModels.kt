@@ -185,10 +185,20 @@ data class ReverseSwapRecord(
                     ReverseSwapStatus.UnderWay(
                         phase,
                         awaiting(),
-                        cancellable = !cancelRequested && !isSettled && phase !in REFUND_IN_PROGRESS,
+                        cancellable = isCancellable,
                     )
                 }
             }
+
+    // A refund gets the dollars back now: none asked or posted, not settled, and no ready of the user's out. From a
+    // ready the escrow is the maker's to claim until its refund goes by itself; one that lapsed leaves it the user's.
+    private val isCancellable: Boolean
+        get() =
+            !cancelRequested &&
+                refundPostedAt == null &&
+                !isSettled &&
+                phase !in REFUND_IN_PROGRESS &&
+                (ready == null || phase == ReversePhase.REFUND_WAIT)
 
     /** What paying for it takes from the private balance, or took. */
     val debit: Usdc6 get() = cost?.debit ?: quote.terms.amount

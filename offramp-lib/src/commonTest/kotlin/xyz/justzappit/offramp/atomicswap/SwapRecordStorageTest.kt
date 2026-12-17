@@ -107,8 +107,10 @@ class SwapRecordStorageTest {
         assertEquals(underWay(ReversePhase.ACCEPTING), accepted.status)
         val funding = accepted.copy(phase = ReversePhase.AWAITING_FUNDING)
         assertEquals(underWay(ReversePhase.AWAITING_FUNDING, ReverseApproval.FUNDING), funding.status)
-        val ready = settling.copy(phase = ReversePhase.AWAITING_READY)
+        val ready = settling.copy(phase = ReversePhase.AWAITING_READY, ready = null)
         assertEquals(underWay(ReversePhase.AWAITING_READY, ReverseApproval.SETTLEMENT), ready.status)
+        // A ready of the user's out: the escrow is the maker's to claim, and a refund goes by itself after it.
+        assertEquals(underWay(ReversePhase.SETTLING, cancellable = false), settling.status)
         val cancelled = settling.copy(phase = ReversePhase.REFUND_WAIT, cancelRequested = true)
         assertEquals(underWay(ReversePhase.REFUND_WAIT, cancellable = false), cancelled.status)
         assertEquals(underWay(ReversePhase.RECEIVING, cancellable = false), sweeping.status)

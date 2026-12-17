@@ -92,6 +92,15 @@ class ReverseSwapRefundTest : ReverseSwapDriverFixtures() {
                 val status = h.record.copy(phase = phase).status as? ReverseSwapStatus.UnderWay
                 assertEquals(phase in allowed, status?.cancellable == true, phase.name)
             }
+            // From a signed ready the escrow is the maker's to claim, and its refund goes by itself; a lapsed one,
+            // or a refund already posted, leaves nothing to ask.
+            val ready = SwapAuthorization(h.record.swapId, h.record.quote.readyDeadline, "0x" + "01".repeat(65))
+            for (phase in ReversePhase.entries) {
+                val status = h.record.copy(phase = phase, ready = ready).status as? ReverseSwapStatus.UnderWay
+                assertEquals(phase == ReversePhase.REFUND_WAIT, status?.cancellable == true, "ready, ${phase.name}")
+            }
+            val posted = h.record.copy(phase = ReversePhase.REFUND_WAIT, refundPostedAt = h.now)
+            assertFalse(checkNotNull(posted.status as? ReverseSwapStatus.UnderWay).cancellable)
         }
 
     @Test
