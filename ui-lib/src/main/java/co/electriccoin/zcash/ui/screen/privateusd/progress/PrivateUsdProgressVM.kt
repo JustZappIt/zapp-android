@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import xyz.justzappit.offramp.atomicswap.AtomicSwapOutcome
 import xyz.justzappit.offramp.atomicswap.AtomicSwapRecord
 import xyz.justzappit.offramp.atomicswap.AtomicSwapWait
+import xyz.justzappit.offramp.atomicswap.SwapDeposit
 import xyz.justzappit.offramp.atomicswap.SwapDirection
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -88,7 +89,10 @@ class PrivateUsdProgressVM(
     ): PrivateUsdProgressState {
         val record = swap.record
         val isSlowToOpen =
-            swap.wait?.reason == AtomicSwapWait.OPENING && record != null && now - record.acceptedAt > SLOW_OPEN_SECONDS
+            swap.wait?.reason == AtomicSwapWait.OPENING &&
+                record != null &&
+                record.openFeePayment == SwapDeposit.NotStarted &&
+                now - record.acceptedAt > SLOW_OPEN_SECONDS
         return PrivateUsdProgressState(
             amounts = record?.let { steps.amounts(it, currency) },
             result = record?.let { steps.result(it, balance, currency) },

@@ -108,11 +108,21 @@ interface AtomicSwapZcash : SwapZcash {
         index: Int,
         makerShare: SwapShare
     )
+
+    /** How many blocks the wallet's scan trails the chain's tip. */
+    suspend fun scanLag(): Long
 }
 
 interface AtomicSwapStore {
     /** The next index of this store's count; swaps take theirs through [SwapIndices]. */
     suspend fun takeIndex(): Int
+
+    /** The first index from [least] on, past every one taken, taken: those it leaps over are never used. */
+    suspend fun takeIndexFrom(least: Int): Int {
+        var index = takeIndex()
+        while (index < least) index = takeIndex()
+        return index
+    }
 
     suspend fun active(): AtomicSwapRecord?
 

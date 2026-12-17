@@ -378,6 +378,11 @@ abstract class AtomicSwapDriverFixtures {
 
         override suspend fun chainHeight() = 4_200_000L
 
+        /** How far the wallet's scan trails the tip. */
+        var scanLag = 0L
+
+        override suspend fun scanLag() = scanLag
+
         override suspend fun prepareDeposit(
             address: String,
             zatoshi: Long,
@@ -432,6 +437,8 @@ abstract class AtomicSwapDriverFixtures {
         val depositTxId: ZcashTxId? get() = record?.deposit?.txId
 
         override suspend fun takeIndex() = next++
+
+        override suspend fun takeIndexFrom(least: Int) = maxOf(next, least).also { next = it + 1 }
 
         override suspend fun active() = record
 

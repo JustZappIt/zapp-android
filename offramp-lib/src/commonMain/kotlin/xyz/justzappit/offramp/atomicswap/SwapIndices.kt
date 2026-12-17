@@ -21,11 +21,15 @@ class SwapIndices(
     private val contracts: List<SwapContract>,
 ) {
     suspend fun take(): Int {
-        repeat(MAX_SKIPPED) {
-            val index = store.takeIndex()
+        var index = store.takeIndex()
+        var leap = 1L
+        repeat(MAX_PROBES) {
             if (!usedOnChain(index)) return index
+            // A run in use, as a reset or another device on the same wallet leaves: leapt over in growing steps.
+            index = store.takeIndexFrom((index + leap).coerceAtMost(MAX_INDEX).toInt())
+            leap *= 2
         }
-        throw AtomicSwapBlockedException(AtomicSwapBlock.INDICES_IN_USE, "$MAX_SKIPPED indices in a row are in use")
+        throw AtomicSwapBlockedException(AtomicSwapBlock.INDICES_IN_USE, "$MAX_PROBES probed indices are in use")
     }
 
     // A forward swap's id binds its maker and our share; a reverse swap spends our share as its own.
@@ -45,6 +49,7 @@ class SwapIndices(
     }
 
     private companion object {
-        const val MAX_SKIPPED = 16
+        const val MAX_PROBES = 24
+        const val MAX_INDEX = Int.MAX_VALUE - 1L
     }
 }

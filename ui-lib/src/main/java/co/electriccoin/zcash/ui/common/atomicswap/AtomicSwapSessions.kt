@@ -202,6 +202,8 @@ private class SessionWrites(
         object : AtomicSwapStore {
             override suspend fun takeIndex() = write { forward.takeIndex() }
 
+            override suspend fun takeIndexFrom(least: Int) = write { forward.takeIndexFrom(least) }
+
             override suspend fun active() = forward.active()
 
             override suspend fun save(record: AtomicSwapRecord) = write { forward.save(record) }

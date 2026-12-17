@@ -105,7 +105,7 @@ internal class AtomicSwapAccepts(
             kept = current.openFeePayment.transaction,
             status = zcash::depositStatus,
             build = {
-                if (current.openFeePayment == SwapDeposit.NotStarted && current.quote.leavesTimeForFee()) {
+                if (current.openFeePayment == SwapDeposit.NotStarted && current.quote.isTimeToPay()) {
                     val prepared = zcash.prepareDeposit(fee.address, fee.zat, maxTotalZat = null)
                     current = current.copy(openFeePayment = SwapDeposit.Started).also { store.save(it) }
                     prepared.create()
@@ -118,7 +118,7 @@ internal class AtomicSwapAccepts(
                 current = current.copy(openFeePayment = payment).also { store.save(it) }
             },
             // Building one can take a proof: one the quote no longer leaves the time for is never sent.
-            send = { if (current.quote.leavesTimeForFee()) zcash.submit(it) },
+            send = { if (nowSeconds() < current.quote.expiresAt - OPEN_FEE_MARGIN_SECONDS) zcash.submit(it) },
         )
         return current
     }
@@ -195,7 +195,10 @@ internal class AtomicSwapAccepts(
         }
     }
 
-    private fun SwapQuote.leavesTimeForFee() = nowSeconds() < expiresAt - OPEN_FEE_MARGIN_SECONDS
+    // The quote leaves the time to mine a payment built now, and the wallet is caught up: one catching up would see
+    // the fee mined late, accept late if at all, and deposit late.
+    private suspend fun SwapQuote.isTimeToPay() =
+        nowSeconds() <= expiresAt - OPEN_FEE_MIN_LIFE_SECONDS && zcash.scanLag() <= OPEN_FEE_MAX_SCAN_LAG_BLOCKS
 
     private companion object {
         val OPENING = Next.Step(AtomicSwapStep.Waiting(AtomicSwapWait.OPENING))
@@ -241,8 +244,20 @@ private fun refusal(status: Int): NothingSentCause? =
         else -> null
     }
 
-/** An open fee is paid only while the quote leaves this long for it to be mined, as zecSwap's wallets do. */
+/** A kept open fee is sent again only while the quote leaves this long to mine it, as zecSwap's wallets do. */
 const val OPEN_FEE_MARGIN_SECONDS = 60L
+
+/** An open fee starts to be paid only with this much of the quote left, as Veylor's: building one takes a proof. */
+const val OPEN_FEE_MIN_LIFE_SECONDS = 180L
+
+/** How long a fee quote is offered before its [OPEN_FEE_MIN_LIFE_SECONDS]: the time from a tap to the payment. */
+const val OPEN_FEE_OFFER_MARGIN_SECONDS = 20L
+
+/** The most life a fee quote may have: one that lives longer says this device's clock or the maker is wrong. */
+const val OPEN_FEE_MAX_LIFE_SECONDS = 30 * 60L
+
+/** How far the wallet's scan may trail the chain's tip for an open fee to be paid. */
+const val OPEN_FEE_MAX_SCAN_LAG_BLOCKS = 3L
 
 /** The most open fee the app pays, as zecSwap's command-line wallet allows by default: 0.005 ZEC. */
 const val MAX_OPEN_FEE_ZAT = 500_000L

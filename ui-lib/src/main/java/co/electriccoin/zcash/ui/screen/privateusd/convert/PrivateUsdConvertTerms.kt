@@ -18,12 +18,15 @@ import co.electriccoin.zcash.ui.common.privateusd.toDecimal
 import co.electriccoin.zcash.ui.design.component.NumberTextFieldInnerState
 import co.electriccoin.zcash.ui.design.util.StringResource
 import co.electriccoin.zcash.ui.design.util.stringRes
+import co.electriccoin.zcash.ui.screen.privateusd.LEAST_REVIEW_SECONDS
 import co.electriccoin.zcash.ui.screen.privateusd.PrivateUsdInfo
 import co.electriccoin.zcash.ui.screen.privateusd.QUOTE_EXPIRY_MARGIN_SECONDS
 import co.electriccoin.zcash.ui.screen.privateusd.about
 import co.electriccoin.zcash.ui.screen.privateusd.availableText
 import co.electriccoin.zcash.ui.screen.privateusd.zatoshi
 import co.electriccoin.zcash.ui.screen.privateusd.zecField
+import xyz.justzappit.offramp.atomicswap.OPEN_FEE_MIN_LIFE_SECONDS
+import xyz.justzappit.offramp.atomicswap.OPEN_FEE_OFFER_MARGIN_SECONDS
 import xyz.justzappit.offramp.atomicswap.RAILGUN_FEE
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
@@ -97,11 +100,24 @@ internal sealed interface ConvertQuote {
     data class Ready(
         val quote: ZecQuote
     ) : ConvertQuote {
-        fun secondsLeft(now: Long) = quote.offer.quote.expiresAt - QUOTE_EXPIRY_MARGIN_SECONDS - now
+        fun secondsLeft(now: Long) = quote.offer.quote.expiresAt - margin - now
+
+        // A fee quote is offered until its fee can still be paid in time, so only while it leaves that and a tap.
+        private val margin: Long
+            get() =
+                if (quote.offer.quote.openFee == null) {
+                    QUOTE_EXPIRY_MARGIN_SECONDS
+                } else {
+                    OPEN_FEE_MIN_LIFE_SECONDS + OPEN_FEE_OFFER_MARGIN_SECONDS
+                }
 
         // One run out on arrival would be asked for again every second: the device's clock is likely ahead.
         fun arrived(now: Long): ConvertQuote =
-            if (secondsLeft(now) > 0) this else Failed(stringRes(R.string.convert_quote_clock_ahead))
+            if (secondsLeft(now) >= LEAST_REVIEW_SECONDS) {
+                this
+            } else {
+                Failed(stringRes(R.string.convert_quote_clock_ahead))
+            }
     }
 
     /** [waitsOnSync]: the wallet couldn't price it before syncing, so it's asked for again once synced. */

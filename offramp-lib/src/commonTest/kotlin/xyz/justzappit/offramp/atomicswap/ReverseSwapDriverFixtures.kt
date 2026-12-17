@@ -400,6 +400,8 @@ abstract class ReverseSwapDriverFixtures {
             object : AtomicSwapStore {
                 override suspend fun takeIndex() = nextIndex++
 
+                override suspend fun takeIndexFrom(least: Int) = maxOf(nextIndex, least).also { nextIndex = it + 1 }
+
                 override suspend fun active(): AtomicSwapRecord? = null
 
                 override suspend fun save(record: AtomicSwapRecord) = error("forward only")

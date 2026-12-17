@@ -90,11 +90,29 @@ class AtomicSwapOpenFeeTest : AtomicSwapDriverFixtures() {
         }
 
     @Test
-    fun noFeeIsPaidWithLessThanAMinuteOfTheQuoteLeftNorOneOverTheCap() =
+    fun aPaidFeeIsNeverCalledOffAndAWalletBehindPaysNone() =
+        runTest {
+            val paid = feeHarness()
+            paid.driver.accept(paid.driver.quote(ONE_UNIT))
+            val refused = assertFailsWith<AtomicSwapBlockedException> { paid.driver.abandon(paid.store.record!!) }
+            assertEquals(AtomicSwapBlock.UNDER_WAY_ON_CHAIN, refused.reason)
+            assertEquals(null, paid.store.record?.end, "the swap goes on: the fee is the maker's either way")
+
+            val behind = feeHarness()
+            val offer = behind.driver.quote(ONE_UNIT)
+            behind.zcash.scanLag = OPEN_FEE_MAX_SCAN_LAG_BLOCKS + 1
+            val syncing = assertFailsWith<AtomicSwapBlockedException> { behind.driver.accept(offer) }
+            assertEquals(AtomicSwapBlock.ZCASH_UNAVAILABLE, syncing.reason)
+            assertTrue(behind.zcash.deposits.isEmpty())
+            assertEquals(null, behind.store.record, "nothing kept, nothing to wait on")
+        }
+
+    @Test
+    fun noFeeIsPaidWithLessThanThreeMinutesOfTheQuoteLeftNorOneOverTheCap() =
         runTest {
             val late = feeHarness()
             val offer = late.driver.quote(ONE_UNIT)
-            late.clock = NOW + 300 - OPEN_FEE_MARGIN_SECONDS
+            late.clock = NOW + 300 - OPEN_FEE_MIN_LIFE_SECONDS + 1
             val tooLate = assertFailsWith<AtomicSwapBlockedException> { late.driver.accept(offer) }
             assertEquals(AtomicSwapBlock.QUOTE_EXPIRED, tooLate.reason)
             assertTrue(late.zcash.deposits.isEmpty())

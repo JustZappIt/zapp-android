@@ -50,7 +50,12 @@ class AtomicSwapDriver(
         if (!deployment.serves(quote)) {
             throw AtomicSwapBlockedException(AtomicSwapBlock.WRONG_DEPLOYMENT, "the quote is for another deployment")
         }
-        quote.openFee?.let { keys.checkOpenFee(it, MAX_OPEN_FEE_ZAT) }
+        quote.openFee?.let {
+            keys.checkOpenFee(it, MAX_OPEN_FEE_ZAT)
+            if (quote.expiresAt - nowSeconds() > OPEN_FEE_MAX_LIFE_SECONDS) {
+                throw AtomicSwapBlockedException(AtomicSwapBlock.OPEN_FEE_REFUSED, "the fee quote lives too long")
+            }
+        }
         val terms = claim.relayerTerms()
         val receives = payoutAfterFees(quote.amount, terms.fee)
         return AtomicSwapOffer(index, requested, quote, terms.fee, receives, feeExpiresAt = terms.feeExpiresAt)
@@ -66,8 +71,14 @@ class AtomicSwapDriver(
         val quote = offer.quote
         requirePaysOut(quote.amount, offer.relayerFee)
         val fee = quote.openFee
-        quote.requireTimeToAccept(nowSeconds(), if (fee == null) ACCEPT_MARGIN_SECONDS else OPEN_FEE_MARGIN_SECONDS)
-        fee?.let { keys.checkOpenFee(it, MAX_OPEN_FEE_ZAT) }
+        quote.requireTimeToAccept(nowSeconds(), if (fee == null) ACCEPT_MARGIN_SECONDS else OPEN_FEE_MIN_LIFE_SECONDS)
+        fee?.let {
+            keys.checkOpenFee(it, MAX_OPEN_FEE_ZAT)
+            val lag = zcash.scanLag()
+            if (lag > OPEN_FEE_MAX_SCAN_LAG_BLOCKS) {
+                throw AtomicSwapBlockedException(AtomicSwapBlock.ZCASH_UNAVAILABLE, "the wallet is $lag blocks behind")
+            }
+        }
         val acceptance = accepts.acceptance(offer.index, quote)
         val record =
             AtomicSwapRecord(
@@ -114,7 +125,9 @@ class AtomicSwapDriver(
 
     /** Drops a swap that never reached the chain, such as one whose accept failed. */
     suspend fun abandon(record: AtomicSwapRecord): AtomicSwapStep {
-        if (record.deposit != SwapDeposit.NotStarted || chain.swap(record.swapId) != null) {
+        // A paid open fee stays the maker's either way: the swap goes on to open, or ends with its quote.
+        val isPaying = record.deposit != SwapDeposit.NotStarted || record.openFeePayment != SwapDeposit.NotStarted
+        if (isPaying || chain.swap(record.swapId) != null) {
             throw AtomicSwapBlockedException(AtomicSwapBlock.UNDER_WAY_ON_CHAIN, "the swap is under way: advance it")
         }
         return ending.finish(record, AtomicSwapOutcome.NothingSent(NothingSentCause.NEVER_OPENED))

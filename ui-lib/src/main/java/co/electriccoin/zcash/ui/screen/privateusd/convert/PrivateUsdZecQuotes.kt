@@ -83,8 +83,11 @@ internal class PrivateUsdZecQuotes(
         return Usdc6(amount)
     }
 
+    // A fee's payment spends notes the deposit's estimate counted on, so the deposit may take an input more: the
+    // most it may cost allows one, as Veylor's does.
     private fun AtomicSwapQuote.payable(): ZecQuote {
-        val feeZat = depositFeeZat ?: throw depositFee.unpayable()
+        val slack = if (offer.quote.openFee != null) ZIP317_MARGINAL_FEE_ZAT else 0
+        val feeZat = (depositFeeZat ?: throw depositFee.unpayable()) + slack
         val openFeeNetworkZat = openFeeCost - (offer.quote.openFee?.zat ?: 0)
         return ZecQuote(offer.copy(maxTotalZat = offer.quote.depositZat + feeZat), feeZat + openFeeNetworkZat)
     }
@@ -107,6 +110,7 @@ internal class PrivateUsdZecQuotes(
         val PRICE_PROBE: Usdc6 = SWAP_SIZES.start
 
         private const val MAX_QUOTES = 3
+        private const val ZIP317_MARGINAL_FEE_ZAT = 5_000L
     }
 }
 
