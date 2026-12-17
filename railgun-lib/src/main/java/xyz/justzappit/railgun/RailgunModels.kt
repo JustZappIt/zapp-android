@@ -47,7 +47,9 @@ object RailgunEndpoints {
     // The SDK's own: its quick sync, and the gateway it downloads proving artifacts from, with our mirror of it for
     // when it fails (web/src/artifact-mirror.js). On Sepolia the quick sync and the transaction list come from our copy
     // of Railgun's list instead, its hash chain repaired (web/sepolia-list-plugin.mjs). Mainnet's long catch-ups read
-    // Anon's archive of the pool's history (web/src/archive-sync.js).
+    // Anon's archive of the pool's history (web/src/archive-sync.js), which the host fetches for the page.
+    internal const val ARCHIVE_HOST = "digest.anon.inc"
+
     internal val hosts =
         setOf(
             SEPOLIA_RPC_HOST,
@@ -58,7 +60,7 @@ object RailgunEndpoints {
             MAINNET_INFURA_HOST,
             POI_NODE_HOST,
             "rail-squid.squids.live",
-            "digest.anon.inc",
+            ARCHIVE_HOST,
             "railgun-sepolia-list.pepeman931.workers.dev",
             "ipfs-lb.com",
             "railgun-artifacts.pepeman931.workers.dev",
