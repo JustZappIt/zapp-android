@@ -8,7 +8,6 @@ import co.electriccoin.zcash.ui.common.privateusd.Sepolia
 import io.ktor.http.Url
 import xyz.justzappit.evm.types.Address
 import xyz.justzappit.offramp.atomicswap.SwapDeployment
-import xyz.justzappit.offramp.atomicswap.SwapTokenIssuer
 import xyz.justzappit.offramp.atomicswap.SwapWindows
 import xyz.justzappit.offramp.atomicswap.SwapZcashNetwork
 import xyz.justzappit.offramp.atomicswap.ZcashDepositTerms
@@ -31,20 +30,6 @@ object AtomicSwapTestnet {
         "0zk1qy25r4x4qjhtlfe0k9z22jy9psfm83j4k4fgvqs3pmv4he4ytefm8rv7j6fe3z53lltumh8amd66g2axaej92dmjk6mvnuveqtmm" +
             "wccdm593pft827p4xpwljug"
 
-    // The hosted issuer's token key and the maker's key for handing tokens back, base64url SPKI.
-    private const val ISSUER_KEY =
-        "MIIBUjA9BgkqhkiG9w0BAQowMKANMAsGCWCGSAFlAwQCAqEaMBgGCSqGSIb3DQEBCDALBglghkgBZQMEAgKiAwIBMAOCAQ8AMI" +
-            "IBCgKCAQEAqAp6ClskrSdfUjiFvS2H9eTxKKNxrtVPM-n0n8WCgCj508sXiyQj21W9Dpjki-JYLbYS7xkHaTCuplU7-Kg6EFK_" +
-            "xwFB-BmQZcW9qk1GTYcZAqJ5YmfttMFHMDsdroUq5v6RnQxLRINIh5UIiFgn_516Wp2CcizaU-lwuwP4f8hp-0cLvynQ119pUT" +
-            "IfwgaYhrRaxngHFu0JnQF6l4AK4rhtIt6g7AG_bSSV06cYowKuOVEncE45CaUDOUJbP18MfRSP42HPnWZ0-h6n3_uBYvxHYsKp" +
-            "7KQ5_Hr-QpOafUoXhFANv4mfpk3MUQxo2m7vZZAMaFa9ELsIIiaLkACGhQIDAQAB"
-    private const val RETURN_KEY =
-        "MIIBUjA9BgkqhkiG9w0BAQowMKANMAsGCWCGSAFlAwQCAqEaMBgGCSqGSIb3DQEBCDALBglghkgBZQMEAgKiAwIBMAOCAQ8AMI" +
-            "IBCgKCAQEA5boFzxSM2UDd-NfwWUnT_lVo23Td6wOH5twYjLo2wLDEWmGKSNBgdZy3t3JC2JkzD8j9rVRdehpll_i3GRKmUq0w" +
-            "r6xkHHuHxswr3TehMUqUrztg-nxDS4U2f0V0yYno3I5YPo2SByOz_-jHNWM6Mlx-TZsWzALQTb3NmRXdynqecz3-8hqd_OPhUJ" +
-            "tH7M3pK9ikkUbSzV1ofXkyM6FnaNAGkHZ1kAMEF2pGe69tOJJqGq6wpTuZMtzaaxu9t1C4xoR7R7pbdkjPM_Wxd15LoXa1N26V" +
-            "-PToIeD06VmwX51VjrO_2VHWFat4Rtu7eLPeiEX-5kKsyvCY7EhpkNK1DQIDAQAB"
-
     /** The hosted testnet, on its windows contract since 2026-10-21, which new conversions either way go to. */
     val deployment =
         AtomicSwapDeployment(
@@ -62,13 +47,6 @@ object AtomicSwapTestnet {
                     escrowConfirmations = CONFIRMATIONS.toLong(),
                     zcashNetwork = SwapZcashNetwork.TESTNET,
                     zcashConfirmations = CONFIRMATIONS,
-                    tokenIssuer =
-                        SwapTokenIssuer(
-                            url = Url("https://zecswap-testnet.pepeman931.workers.dev/issuer"),
-                            name = "zecswap-testnet-issuer",
-                            tokenKey = ISSUER_KEY,
-                            returnKey = RETURN_KEY,
-                        ),
                     windows = SwapWindows(min = 30 * 60, late = 60 * 60),
                 ),
             deposits = ZcashDepositTerms(MIN_SECONDS_TO_T0),

@@ -121,8 +121,6 @@ class AtomicSwapDriver(
                 terms == null -> notOnChain(record, isAnswered = false)
                 else -> step(record, terms, onActivity)
             }
-        // The maker hands the accept's token back once it sees the deposit.
-        if (end == null && record.deposit != SwapDeposit.NotStarted) maker.collectToken(record.swapId)
         return step
     }
 
@@ -255,8 +253,7 @@ class AtomicSwapDriver(
                 SwapErrorCode.REJECTED,
                 SwapErrorCode.INVALID_REQUEST,
                 SwapErrorCode.NOT_FOUND,
-                SwapErrorCode.METHOD_NOT_ALLOWED,
-                SwapErrorCode.TOKEN_REQUIRED -> NothingSentCause.MAKER_REFUSED
+                SwapErrorCode.METHOD_NOT_ALLOWED -> NothingSentCause.MAKER_REFUSED
 
                 SwapErrorCode.UNKNOWN_QUOTE -> NothingSentCause.QUOTE_EXPIRED
 

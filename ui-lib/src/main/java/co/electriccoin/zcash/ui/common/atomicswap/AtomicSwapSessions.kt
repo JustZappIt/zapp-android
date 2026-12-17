@@ -42,7 +42,6 @@ class AtomicSwapSessions(
     private val reverseZcash: ReverseSwapZcash,
     private val reverseStore: ReverseSwapStore,
     private val wallet: RailgunWalletRepository,
-    private val tokens: AtomicSwapTokens,
 ) {
     private val network = deployments.current?.swap?.zcashNetwork
 
@@ -117,9 +116,7 @@ class AtomicSwapSessions(
         private val session: Session,
     ) {
         private val rpc = BaseRpcClient(RpcHttpClient.create(), deployment.rpcEndpoint)
-        private val maker =
-            deployment.tokenIssuer?.let { MakerClient(http, deployment.makerUrl, tokens.source(it)) }
-                ?: MakerClient(http, deployment.makerUrl)
+        private val maker = MakerClient(http, deployment.makerUrl)
         private val relayer = RelayerClient(http, deployment.relayerUrl)
         private val forwardDrivers = mutableMapOf<ZcashDepositTerms, AtomicSwapDriver>()
         val chain = AtomicSwapChain(rpc, deployment)

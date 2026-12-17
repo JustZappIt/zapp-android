@@ -142,7 +142,7 @@ data class ReverseSwapRecord(
     val receiveConfirmations: Long = 0,
     /** Unix seconds on this device's clock when the user went ahead; null while it's only a preview. */
     val acceptedAt: Long? = null,
-    /** The maker took the quote: a token paid for that, and it's never asked again. */
+    /** The maker took the quote, and it's never asked again. */
     val makerAccepted: Boolean = false,
     /** The maker's ticket for the swap, from its acceptance, which each relayer request carries; none from before. */
     val ticket: String? = null,

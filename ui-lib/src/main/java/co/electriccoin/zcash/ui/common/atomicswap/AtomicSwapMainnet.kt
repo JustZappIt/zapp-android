@@ -8,7 +8,6 @@ import co.electriccoin.zcash.ui.common.privateusd.RailgunSendsPin
 import io.ktor.http.Url
 import xyz.justzappit.evm.types.Address
 import xyz.justzappit.offramp.atomicswap.SwapDeployment
-import xyz.justzappit.offramp.atomicswap.SwapTokenIssuer
 import xyz.justzappit.offramp.atomicswap.SwapWindows
 import xyz.justzappit.offramp.atomicswap.SwapZcashNetwork
 import xyz.justzappit.offramp.atomicswap.ZcashDepositTerms
@@ -31,20 +30,6 @@ object AtomicSwapMainnet {
         "0zk1qy860uut20m8gd6fnhzvr0zqeyhs0ya5247x7h2eyedxsazx43w5nrv7j6fe3z53l78hn78kmslky2206lm75mclrv7dawd756m2" +
             "suy7l4zud2m4yhg6kcsn7ed"
 
-    // The hosted issuer's token key and the maker's key for handing tokens back, base64url SPKI.
-    private const val ISSUER_KEY =
-        "MIIBUjA9BgkqhkiG9w0BAQowMKANMAsGCWCGSAFlAwQCAqEaMBgGCSqGSIb3DQEBCDALBglghkgBZQMEAgKiAwIBMAOCAQ8AMI" +
-            "IBCgKCAQEAuA8Rq3Fo644QG48Kmxsyg1UFAKd-kfsS9t7BgPVwJqXHIEmlH4gS1UaxDBdu7awf0n9lv7yYozNTE5PysBh01LBh" +
-            "GbcIMWyTSNXkF2l1Mi0AOVVhVJZr-KTyr0u6ZFI2EGRVxT1BF2B4QgzQgJ64xqj-tzX_ctpwYQiE1Gf74zG4Yd0mdEbDjTYhgz" +
-            "oaR0lV5uHHSnVN2fmnlskAkZl6mfrJKfcfivp-UQ8qgBEs-7ke67lMhMyC3BxoDG7qoY0B4eIQRQ_-fu3eYT1RifuO5LgvMYkz" +
-            "Re58X63emOvYls19En0Vbkeq2Y73kMRA2AOYMp5gD3DyF4t5LM535p4-GQIDAQAB"
-    private const val RETURN_KEY =
-        "MIIBUjA9BgkqhkiG9w0BAQowMKANMAsGCWCGSAFlAwQCAqEaMBgGCSqGSIb3DQEBCDALBglghkgBZQMEAgKiAwIBMAOCAQ8AMI" +
-            "IBCgKCAQEArte6ewR0iOfbhxrByZ1vj_MMkKiQLQ-2R3OdCyHeKr_G4FrsCHvLhJ0uuu5r-papDogiMb_btM5-nPaOWzC1olxb" +
-            "mEUypJWgz-yCXD3K4wp_jgeqlP7EnlJE3IT5iTwv_S1hK5yV4Fka5mRoyhvZlhvDW3eCWoMix15Fp-TD3AGm7GttqzW4QyLXV_" +
-            "mQcnqlWPwuCacmTYch93eMZ7CaTHHRMmsfqR7_kZdskZh_JM55_lw_puDvvdRtu4vYItvo5wMI5mkwmSEwi6UahZDx_OI8IAF2" +
-            "JpeqRIKwbhT6FVGwahDeu6PRTww71C0i13EOwC3GQ85pxDRIAzF01W14wQIDAQAB"
-
     /** The hosted mainnet, on its windows contract since 2026-10-22, which new conversions either way go to. */
     val deployment =
         AtomicSwapDeployment(
@@ -61,13 +46,6 @@ object AtomicSwapMainnet {
                     relayer = Address.parse("0xcBcb5f57C79C88a0E4BB450289dE2088958A017F"),
                     zcashNetwork = SwapZcashNetwork.MAINNET,
                     zcashConfirmations = ZCASH_CONFIRMATIONS,
-                    tokenIssuer =
-                        SwapTokenIssuer(
-                            url = Url("https://zecswap-mainnet.pepeman931.workers.dev/issuer"),
-                            name = "zecswap-mainnet-issuer",
-                            tokenKey = ISSUER_KEY,
-                            returnKey = RETURN_KEY,
-                        ),
                     windows = SwapWindows(min = 60 * 60, late = 24 * 60 * 60),
                 ),
             deposits = ZcashDepositTerms(MIN_SECONDS_TO_T0),

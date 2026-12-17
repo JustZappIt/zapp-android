@@ -405,8 +405,6 @@ class PrivateUsdConvertVMTest {
                         R.string.convert_error_amount_refused,
                     AtomicSwapBlockedException(AtomicSwapBlock.AMOUNT_UNQUOTABLE, "more than a quote can name") to
                         R.string.convert_error_amount_refused,
-                    AtomicSwapBlockedException(AtomicSwapBlock.TOKENS_DEVICE_REFUSED, "attestation refused") to
-                        R.string.convert_error_device_refused,
                     StoreCorruptedException("unreadable") to R.string.convert_error_store,
                     AtomicSwapBlockedException(AtomicSwapBlock.ZCASH_UNAVAILABLE, "no height") to
                         R.string.convert_quote_after_sync,
