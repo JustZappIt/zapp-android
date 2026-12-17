@@ -51,6 +51,15 @@ interface AtomicSwapKeys {
     /** `z`, which a claim reveals. */
     suspend fun claimSecret(index: Int): ByteArray
 
+    /**
+     * Throws [AtomicSwapBlockedException] unless [fee] asks between one and [maxZat] zatoshi, to a unified address of
+     * this wallet's Zcash network with an Orchard receiver and no other, and no metadata.
+     */
+    suspend fun checkOpenFee(
+        fee: OpenFee,
+        maxZat: Long,
+    )
+
     suspend fun signPayout(
         index: Int,
         chainId: ChainId,
@@ -99,11 +108,21 @@ interface AtomicSwapZcash : SwapZcash {
         index: Int,
         makerShare: SwapShare
     )
+
+    /** How many blocks the wallet's scan trails the chain's tip. */
+    suspend fun scanLag(): Long
 }
 
 interface AtomicSwapStore {
     /** The next index of this store's count; swaps take theirs through [SwapIndices]. */
     suspend fun takeIndex(): Int
+
+    /** The first index from [least] on, past every one taken, taken: those it leaps over are never used. */
+    suspend fun takeIndexFrom(least: Int): Int {
+        var index = takeIndex()
+        while (index < least) index = takeIndex()
+        return index
+    }
 
     suspend fun active(): AtomicSwapRecord?
 

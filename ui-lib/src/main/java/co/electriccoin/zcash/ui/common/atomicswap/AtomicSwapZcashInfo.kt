@@ -20,16 +20,21 @@ class AtomicSwapZcashInfo(
     private val transactions: SwapZcashTransactions,
     private val keys: AtomicSwapKeys,
 ) {
-    /** What paying [offer]'s deposit from the wallet now costs in network fee, or why one transaction can't. */
+    /**
+     * What paying [offer]'s deposit from the wallet now costs in network fee, or why one transaction can't. An open fee
+     * is paid first, so the wallet must hold it and its network fee too: a fee paid by a wallet that then can't deposit
+     * buys nothing.
+     */
     suspend fun depositFee(offer: AtomicSwapOffer): DepositFee =
         try {
+            val openFee = offer.quote.openFee?.let { it.zat + ZIP317_MIN_FEE_ZAT } ?: 0
             val proposal =
                 synchronizerProvider
                     .getSynchronizer()
                     .proposeTransfer(
                         accountDataSource.getZashiAccount().sdkAccount,
                         keys.depositAddress(offer.index, offer.quote.makerShare),
-                        Zatoshi(offer.quote.depositZat),
+                        Zatoshi(offer.quote.depositZat + openFee),
                     )
             val count = proposal.transactionCount()
             if (count == 1) {

@@ -72,9 +72,9 @@ enum class SwapErrorCode {
     @SerialName("alreadySpent")
     ALREADY_SPENT,
 
-    /** Spend a token from the issuer the `WWW-Authenticate` challenge names. */
-    @SerialName("tokenRequired")
-    TOKEN_REQUIRED,
+    /** The maker hasn't seen the quote's open fee in a mined transaction yet: the accept goes again later. */
+    @SerialName("feeRequired")
+    FEE_REQUIRED,
 
     /**
      * A deposit's authorization is used, or another deposit of the same address is on its way: the answer names the
@@ -148,26 +148,14 @@ enum class AtomicSwapBlock {
     /** The maker takes no more conversions for now: one started later may go ahead. */
     MAKER_BUSY,
 
-    /** This device's tokens for the UTC day are spent, so no maker accepts another conversion before 00:00 UTC. */
-    TOKENS_EXHAUSTED,
-
-    /** The maker or the issuer named a key, issuer or day this build takes no tokens for, or the maker refused one. */
-    TOKENS_REFUSED,
-
-    /** The issuer refused this device's attestation, as it does an emulator's or an unlocked phone's. */
-    TOKENS_DEVICE_REFUSED,
-
-    /** This phone's keystore couldn't make or use the install's attested key. */
-    TOKENS_KEYSTORE_FAILED,
-
-    /** No token could be fetched now: the issuer is unreachable or its answer doesn't read. */
-    TOKENS_UNAVAILABLE,
-
-    /** Tokens are fetched over Tor only, and Tor is off on this device. */
-    TOKENS_NEED_TOR,
-
     /** More than a quote can name: a maker counts the amount in `u32` token base units. */
     AMOUNT_UNQUOTABLE,
+
+    /** The maker asks an open fee over what the app pays, or to an address it doesn't pay one to. */
+    OPEN_FEE_REFUSED,
+
+    /** Less or more than the makers convert in one swap, [SWAP_SIZES]. */
+    AMOUNT_OUT_OF_RANGE,
 }
 
 internal val AtomicSwapService.label get() = name.lowercase()

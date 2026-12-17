@@ -31,6 +31,13 @@ class AtomicSwapZcashImpl(
     private val keys: SwapKeyring,
 ) : AtomicSwapZcash,
     SwapZcash by transactions {
+    override suspend fun scanLag(): Long {
+        val tip = chainHeight()
+        val synchronizer = synchronizerProvider.getSynchronizer()
+        val scanned = synchronizer.fullyScannedHeight.value ?: return tip
+        return (tip - scanned.value).coerceAtLeast(0)
+    }
+
     override suspend fun prepareDeposit(
         address: String,
         zatoshi: Long,

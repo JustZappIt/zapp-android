@@ -156,9 +156,15 @@ internal class PrivateUsdProgressSteps(
             }
 
             is AtomicSwapOutcome.NothingSent -> {
+                val openFee = record.quote.openFee?.takeIf { record.openFeePayment.txId != null }
                 PrivateUsdResultState(
                     title = stringRes(R.string.convert_result_nothing_title),
-                    body = stringRes(nothingSentBody(outcome.cause)),
+                    body =
+                        if (openFee != null) {
+                            stringRes(R.string.convert_result_open_fee_kept, stringRes(Zatoshi(openFee.zat)))
+                        } else {
+                            stringRes(nothingSentBody(outcome.cause))
+                        },
                     isSuccess = false,
                 )
             }
@@ -285,6 +291,7 @@ internal class PrivateUsdProgressSteps(
                 NothingSentCause.MISMATCH -> R.string.convert_result_mismatch
                 NothingSentCause.DEPOSIT_WINDOW_MISSED -> R.string.convert_result_window_missed
                 NothingSentCause.MAKER_CANCELLED -> R.string.convert_result_maker_cancelled
+                NothingSentCause.OPEN_FEE_UNCONFIRMED -> R.string.convert_result_quote_expired
             }
     }
 }

@@ -82,9 +82,6 @@ enum class AtomicSwapProblem : SwapHold {
     /** What's on the chain isn't what the conversion agreed: nothing more is done with it than bringing funds back. */
     MISMATCH,
 
-    /** No token for the maker's accept can be fetched over Tor now. */
-    TOKENS_UNREACHABLE,
-
     /** On a lock contract this build no longer drives, with an escrow paid into it: support gets it back. */
     RETIRED,
     UNEXPECTED,
@@ -472,12 +469,12 @@ internal fun AtomicSwapBlock.hold(): SwapHold =
             AtomicSwapProblem.ZCASH_REJECTED
         }
 
-        AtomicSwapBlock.MISMATCH -> {
-            AtomicSwapProblem.MISMATCH
+        AtomicSwapBlock.OPEN_FEE_REFUSED -> {
+            AtomicSwapProblem.UNEXPECTED
         }
 
-        AtomicSwapBlock.TOKENS_UNAVAILABLE -> {
-            AtomicSwapProblem.TOKENS_UNREACHABLE
+        AtomicSwapBlock.MISMATCH -> {
+            AtomicSwapProblem.MISMATCH
         }
 
         AtomicSwapBlock.SWAP_UNDER_WAY,
@@ -488,12 +485,8 @@ internal fun AtomicSwapBlock.hold(): SwapHold =
         AtomicSwapBlock.UNDER_WAY_ON_CHAIN,
         AtomicSwapBlock.INDICES_IN_USE,
         AtomicSwapBlock.MAKER_BUSY,
-        AtomicSwapBlock.TOKENS_EXHAUSTED,
-        AtomicSwapBlock.TOKENS_REFUSED,
-        AtomicSwapBlock.TOKENS_DEVICE_REFUSED,
-        AtomicSwapBlock.TOKENS_KEYSTORE_FAILED,
-        AtomicSwapBlock.TOKENS_NEED_TOR,
-        AtomicSwapBlock.AMOUNT_UNQUOTABLE -> {
+        AtomicSwapBlock.AMOUNT_UNQUOTABLE,
+        AtomicSwapBlock.AMOUNT_OUT_OF_RANGE -> {
             AtomicSwapProblem.UNEXPECTED
         }
     }

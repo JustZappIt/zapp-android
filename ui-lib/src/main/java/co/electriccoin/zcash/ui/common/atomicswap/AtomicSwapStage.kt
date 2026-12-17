@@ -24,12 +24,15 @@ enum class AtomicSwapStage(
                 state.activity == AtomicSwapActivity.DEPOSITING -> DEPOSITING
                 state.activity == AtomicSwapActivity.SWEEPING -> REFUNDING
                 state.activity != null -> CLAIMING
-                state.wait?.reason == AtomicSwapWait.OPENING -> OPENING
+                state.wait?.reason in OPENS -> OPENING
                 state.wait?.reason in COMING_BACK -> REFUNDING
                 state.wait?.reason in CLAIMS -> CLAIMING
                 state.wait != null || state.record?.deposit?.txId != null -> CONFIRMING
                 else -> OPENING
             }
+
+        // Paying the quote's open fee, or waiting for the maker to open the swap.
+        private val OPENS = setOf(AtomicSwapWait.PAYING_OPEN_FEE, AtomicSwapWait.OPENING)
 
         // Unwinding, the ZEC comes back with the maker's refund, or the claim goes for good after its late window.
         private val COMING_BACK = setOf(AtomicSwapWait.REFUNDING, AtomicSwapWait.UNWINDING)

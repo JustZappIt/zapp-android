@@ -142,7 +142,7 @@ data class ReverseSwapRecord(
     val receiveConfirmations: Long = 0,
     /** Unix seconds on this device's clock when the user went ahead; null while it's only a preview. */
     val acceptedAt: Long? = null,
-    /** The maker took the quote: a token paid for that, and it's never asked again. */
+    /** The maker took the quote, and it's never asked again. */
     val makerAccepted: Boolean = false,
     /** The maker's ticket for the swap, from its acceptance, which each relayer request carries; none from before. */
     val ticket: String? = null,
@@ -185,10 +185,20 @@ data class ReverseSwapRecord(
                     ReverseSwapStatus.UnderWay(
                         phase,
                         awaiting(),
-                        cancellable = !cancelRequested && !isSettled && phase !in REFUND_IN_PROGRESS,
+                        cancellable = isCancellable,
                     )
                 }
             }
+
+    // A refund gets the dollars back now: none asked or posted, not settled, and no ready of the user's out. From a
+    // ready the escrow is the maker's to claim until its refund goes by itself; one that lapsed leaves it the user's.
+    private val isCancellable: Boolean
+        get() =
+            !cancelRequested &&
+                refundPostedAt == null &&
+                !isSettled &&
+                phase !in REFUND_IN_PROGRESS &&
+                (ready == null || phase == ReversePhase.REFUND_WAIT)
 
     /** What paying for it takes from the private balance, or took. */
     val debit: Usdc6 get() = cost?.debit ?: quote.terms.amount

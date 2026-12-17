@@ -250,7 +250,7 @@ class AtomicSwapClaimTest : AtomicSwapDriverFixtures() {
     fun theWindowIsJudgedAgainOnAFreshReadRightBeforeTheShareGoes() =
         runTest {
             val h = Harness()
-            val record = h.depositedRecord()
+            val record = h.declinedRecord()
             h.chain.stage = SwapStage.READY
             // Deriving the share takes until there's less than the margin left before t1.
             h.keys.beforeClaimSecret = { h.at(h.chain.t1 - CLAIM_MARGIN_SECONDS) }
@@ -321,15 +321,14 @@ class AtomicSwapClaimTest : AtomicSwapDriverFixtures() {
         runTest {
             val h = Harness()
             h.feeExpiresAt = NOW + FEE_VALIDITY
-            val record = h.depositedRecord()
+            val record = h.declinedRecord()
             h.relayerFee = "30000"
             h.chain.stage = SwapStage.READY
             h.clock = NOW + FEE_VALIDITY
             h.chain.now = h.clock
 
             assertEquals(AtomicSwapStep.Finished(AtomicSwapOutcome.Paid), h.driver.advance(record))
-            // The hand-over, within the hour, signed the offer's fee.
-            assertEquals(listOf(Usdc6.ofMicros(20_000), Usdc6.ofMicros(30_000)), h.keys.signedFees)
+            assertEquals(listOf(Usdc6.ofMicros(30_000)), h.keys.signedFees)
             assertEquals(payoutAfterFees(AMOUNT, Usdc6.ofMicros(30_000)), h.store.record?.receives)
         }
 
@@ -338,7 +337,7 @@ class AtomicSwapClaimTest : AtomicSwapDriverFixtures() {
         runTest {
             val h = Harness()
             h.feeExpiresAt = NOW + FEE_VALIDITY
-            val record = h.depositedRecord()
+            val record = h.declinedRecord()
             h.relayerFee = "30000"
             h.leastFee = 30_000
             h.chain.stage = SwapStage.READY
@@ -515,7 +514,7 @@ class AtomicSwapClaimTest : AtomicSwapDriverFixtures() {
             val blocked = assertFailsWith<AtomicSwapBlockedException> { h.driver.advance(record) }
             assertEquals(AtomicSwapBlock.RELAYER_FEE, blocked.reason)
             assertTrue("/v1/payout" !in h.paths)
-            assertEquals(listOf(Usdc6.ofMicros(20_000)), h.keys.signedFees, "nothing but the hand-over's payout")
+            assertEquals(emptyList(), h.keys.signedFees, "nothing is signed")
             assertNull(h.store.record?.outcome)
         }
 

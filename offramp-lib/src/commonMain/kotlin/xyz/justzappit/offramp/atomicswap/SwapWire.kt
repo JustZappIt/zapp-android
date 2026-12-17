@@ -29,6 +29,18 @@ data class SwapQuote(
     val expiresAt: Long,
     /** The maker's own gas and Zcash fee this quote charges: in [depositZat] forward, kept from the ZEC paid back. */
     val networkCost: Usdc6? = null,
+    /** A forward quote's fee for opening the swap, paid before the accept; none where the maker asks none. */
+    val openFee: OpenFee? = null,
+)
+
+/**
+ * What a maker asks before it opens a forward swap, for the gas it spends opening it and taking it back if no deposit
+ * follows (zecSwap's `docs/open-fee.md`): [zat] in shielded ZEC to [address], this quote's alone. The maker keeps it.
+ */
+@Serializable
+data class OpenFee(
+    val zat: Long,
+    val address: String,
 )
 
 /** A quote accepted: our share, its proof, and the viewing keys the maker watches the deposit with. */
@@ -37,8 +49,6 @@ data class SwapAcceptance(
     val userShare: String,
     val userProof: String,
     val viewingKeys: String,
-    /** On an accept a token pays for only: the blinded request for it back, base64url. */
-    val tokenRequest: String? = null,
 )
 
 /** A `ready` the swap's own key signed, for a relayer to send. */
@@ -158,18 +168,10 @@ data class MakerInfo(
     val token: Address,
     val zcashNetwork: SwapZcashNetwork,
     val reverseEnabled: Boolean,
-    /** The key accepts' tokens come back under, base64url SPKI; none where accepts take no tokens. */
-    val tokenReturnKey: String? = null,
     /** The contract's kind, `windows`, and its windows in seconds, as the contract reports them; none on a lock one. */
     val contractKind: String? = null,
     val minWindow: Long? = null,
     val lateWindow: Long? = null,
-)
-
-/** A maker's status of a swap either way, as far as the app reads it: its accept's token, once handed back. */
-@Serializable
-internal class MakerSwapStatus(
-    val tokenReturn: String? = null,
 )
 
 /** The transactions a relayer request sent, in order. */
@@ -276,6 +278,7 @@ internal fun SwapQuote.requireWellFormed() {
     requireSwapAmount(amount, positive = true)
     networkCost?.let { requireSwapAmount(it, positive = false) }
     require(depositZat in 1..MAX_ZATOSHI && expiresAt > 0) { "the quote's terms are empty" }
+    openFee?.let { require(it.zat in 1..MAX_ZATOSHI && it.address.isNotBlank()) { "the quote's open fee is empty" } }
 }
 
 internal fun RelayerTerms.requireWellFormed() = requireSwapAmount(fee, positive = false)

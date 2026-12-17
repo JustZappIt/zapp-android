@@ -34,15 +34,15 @@ class SwapIndicesTest {
             assertEquals(1, indices.take())
         }
 
+    // As a restored wallet, or another device on the same one, leaves: a run in use is leapt over, never reused.
     @Test
-    fun aLongRunOfUsedIndicesIsCutShortAndTheNextLookGoesOnFromThere() =
+    fun aLongRunOfUsedIndicesIsLeaptOverAndNoneOfItIsTaken() =
         runTest {
-            val chain = Chain(MAKER, forward = (0 until 20).toSet())
+            val chain = Chain(MAKER, forward = (0 until 100).toSet())
             val indices = SwapIndices(Store(), Keys(), listOf(SwapContract(chain, MAKER)))
 
-            val blocked = assertFailsWith<AtomicSwapBlockedException> { indices.take() }
-            assertEquals(AtomicSwapBlock.INDICES_IN_USE, blocked.reason)
-            assertEquals(20, indices.take())
+            assertEquals(127, indices.take())
+            assertEquals(128, indices.take())
         }
 
     private class Chain(
@@ -119,6 +119,11 @@ class SwapIndicesTest {
 
         override suspend fun claimSecret(index: Int) = error("not needed")
 
+        override suspend fun checkOpenFee(
+            fee: OpenFee,
+            maxZat: Long,
+        ) = error("not needed")
+
         override suspend fun signPayout(
             index: Int,
             chainId: ChainId,
@@ -133,6 +138,8 @@ class SwapIndicesTest {
         private var next = 0
 
         override suspend fun takeIndex() = next++
+
+        override suspend fun takeIndexFrom(least: Int) = maxOf(next, least).also { next = it + 1 }
 
         override suspend fun active(): AtomicSwapRecord? = null
 

@@ -165,6 +165,7 @@ abstract class AtomicSwapDriverFixtures {
                 store = store,
                 indices = SwapIndices(store, keys, listOf(SwapContract(chain, MAKER))),
                 nowSeconds = { clock },
+                sizes = ANY_SIZE,
             )
 
         suspend fun accepted(): AtomicSwapRecord = driver.accept(driver.quote(ONE_UNIT))
@@ -172,6 +173,16 @@ abstract class AtomicSwapDriverFixtures {
         suspend fun depositedRecord(): AtomicSwapRecord {
             driver.advance(accepted())
             return store.record!!
+        }
+
+        /** Deposited, its claim left to the app as a relayer without the route leaves it. */
+        suspend fun declinedRecord(): AtomicSwapRecord =
+            depositedRecord().also { store.record = it.copy(claimHold = ClaimHold.DECLINED) }
+
+        /** The maker's ready landed in the newest block: confirmed, and READY_DEPTH blocks short of claiming on. */
+        fun readyNow() {
+            chain.stage = SwapStage.READY
+            chain.readyBlock = HEAD
         }
 
         suspend fun minedDeposit(): AtomicSwapRecord =
@@ -327,6 +338,20 @@ abstract class AtomicSwapDriverFixtures {
 
         override suspend fun claimSecret(index: Int) = ByteArray(32) { 9 }.also { beforeClaimSecret() }
 
+        /** Open fees checked, and whether to refuse them as libzecswap refuses another address or a fee over a cap. */
+        val checkedFees = mutableListOf<OpenFee>()
+        var refusesFee = false
+
+        override suspend fun checkOpenFee(
+            fee: OpenFee,
+            maxZat: Long,
+        ) {
+            checkedFees += fee
+            if (refusesFee || fee.zat !in 1..maxZat) {
+                throw AtomicSwapBlockedException(AtomicSwapBlock.OPEN_FEE_REFUSED, "refused")
+            }
+        }
+
         override suspend fun signPayout(
             index: Int,
             chainId: ChainId,
@@ -352,6 +377,11 @@ abstract class AtomicSwapDriverFixtures {
         fun submitted() = sent.map { it.txId }
 
         override suspend fun chainHeight() = 4_200_000L
+
+        /** How far the wallet's scan trails the tip. */
+        var scanLag = 0L
+
+        override suspend fun scanLag() = scanLag
 
         override suspend fun prepareDeposit(
             address: String,
@@ -408,6 +438,8 @@ abstract class AtomicSwapDriverFixtures {
 
         override suspend fun takeIndex() = next++
 
+        override suspend fun takeIndexFrom(least: Int) = maxOf(next, least).also { next = it + 1 }
+
         override suspend fun active() = record
 
         override suspend fun save(record: AtomicSwapRecord) {
@@ -436,6 +468,9 @@ abstract class AtomicSwapDriverFixtures {
         val NOTE_COMMITMENT = NoteCommitment.of(filled(32, 0x05))
         val NOTE = note(npk = 1, commitment = NOTE_COMMITMENT)
         val ONE_UNIT = Usdc6.ofMicros(1)
+
+        /** The fixtures' amounts are below the makers' sizes, which the driver tests check apart. */
+        val ANY_SIZE = Usdc6.ofMicros(1)..Usdc6.ofMicros(Long.MAX_VALUE)
         val FEE_FIELD = Regex(""""fee":"(\d+)"""")
         val SWAP_ID = SwapId.of(MAKER, USER_SHARE)
 

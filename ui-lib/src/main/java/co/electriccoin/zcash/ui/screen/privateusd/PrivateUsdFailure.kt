@@ -45,11 +45,8 @@ internal enum class PrivateUsdFailure(
     PAYMENT_PENDING(R.string.private_usd_payment_pending),
     REFUND_UNAVAILABLE(R.string.reverse_refund_unavailable),
     MAKER_BUSY(R.string.convert_error_maker_busy),
-    NO_TOKENS_TODAY(R.string.convert_error_no_tokens_today),
-    TOKENS_UNAVAILABLE(R.string.convert_error_tokens_unavailable),
-    DEVICE_REFUSED(R.string.convert_error_device_refused),
-    KEYSTORE_FAILED(R.string.convert_error_keystore),
-    TOR_OFF(R.string.convert_error_tor_off),
+    OPEN_FEE_REFUSED(R.string.convert_error_open_fee),
+    AMOUNT_OUT_OF_RANGE(R.string.convert_error_out_of_range),
     BELOW_RELAYER_FEE(R.string.convert_error_below_fee),
     AMOUNT_REFUSED(R.string.convert_error_amount_refused),
     UPGRADE_PAUSE(R.string.convert_error_upgrade_pause),
@@ -127,7 +124,10 @@ private fun AtomicSwapBlock.toFailure() =
 
         AtomicSwapBlock.CHAIN_LAGGING, AtomicSwapBlock.CHAIN_UNREADABLE -> PrivateUsdFailure.ETHEREUM_UNREACHABLE
 
-        AtomicSwapBlock.RELAYER_FEE, AtomicSwapBlock.AMOUNT_UNQUOTABLE -> amountRefused()
+        AtomicSwapBlock.RELAYER_FEE,
+        AtomicSwapBlock.AMOUNT_UNQUOTABLE,
+        AtomicSwapBlock.AMOUNT_OUT_OF_RANGE,
+        AtomicSwapBlock.OPEN_FEE_REFUSED -> quoteRefused()
 
         AtomicSwapBlock.DEPOSIT_UNCONFIRMED -> PrivateUsdFailure.DEPOSIT_UNCONFIRMED
 
@@ -137,12 +137,7 @@ private fun AtomicSwapBlock.toFailure() =
 
         AtomicSwapBlock.DEADLINE_PASSED -> PrivateUsdFailure.TOO_LATE
 
-        AtomicSwapBlock.MAKER_BUSY,
-        AtomicSwapBlock.TOKENS_EXHAUSTED,
-        AtomicSwapBlock.TOKENS_UNAVAILABLE,
-        AtomicSwapBlock.TOKENS_DEVICE_REFUSED,
-        AtomicSwapBlock.TOKENS_KEYSTORE_FAILED,
-        AtomicSwapBlock.TOKENS_NEED_TOR -> turnedAway()
+        AtomicSwapBlock.MAKER_BUSY -> PrivateUsdFailure.MAKER_BUSY
 
         AtomicSwapBlock.WRONG_DEPLOYMENT,
         AtomicSwapBlock.RETIRED_CONTRACT,
@@ -150,24 +145,15 @@ private fun AtomicSwapBlock.toFailure() =
         AtomicSwapBlock.CLAIM_WINDOW_SHUT,
         AtomicSwapBlock.MISMATCH,
         AtomicSwapBlock.ZCASH_REJECTED,
-        AtomicSwapBlock.INDICES_IN_USE,
-        AtomicSwapBlock.TOKENS_REFUSED -> PrivateUsdFailure.OTHER
+        AtomicSwapBlock.INDICES_IN_USE -> PrivateUsdFailure.OTHER
     }
 
-// The amount itself won't do: the relayer's fee would take all of it, or it's more than a quote can name.
-private fun AtomicSwapBlock.amountRefused() =
+// The quote won't do: the relayer's fee would take all of it, it's outside the makers' sizes or more than a quote can
+// name, or its open fee is one the app won't pay.
+private fun AtomicSwapBlock.quoteRefused() =
     when (this) {
         AtomicSwapBlock.RELAYER_FEE -> PrivateUsdFailure.BELOW_RELAYER_FEE
+        AtomicSwapBlock.AMOUNT_OUT_OF_RANGE -> PrivateUsdFailure.AMOUNT_OUT_OF_RANGE
+        AtomicSwapBlock.OPEN_FEE_REFUSED -> PrivateUsdFailure.OPEN_FEE_REFUSED
         else -> PrivateUsdFailure.AMOUNT_REFUSED
-    }
-
-// Turned away before anything was sent: by the maker, the day's allowance, the issuer, the keystore or Tor.
-private fun AtomicSwapBlock.turnedAway() =
-    when (this) {
-        AtomicSwapBlock.MAKER_BUSY -> PrivateUsdFailure.MAKER_BUSY
-        AtomicSwapBlock.TOKENS_UNAVAILABLE -> PrivateUsdFailure.TOKENS_UNAVAILABLE
-        AtomicSwapBlock.TOKENS_DEVICE_REFUSED -> PrivateUsdFailure.DEVICE_REFUSED
-        AtomicSwapBlock.TOKENS_KEYSTORE_FAILED -> PrivateUsdFailure.KEYSTORE_FAILED
-        AtomicSwapBlock.TOKENS_NEED_TOR -> PrivateUsdFailure.TOR_OFF
-        else -> PrivateUsdFailure.NO_TOKENS_TODAY
     }

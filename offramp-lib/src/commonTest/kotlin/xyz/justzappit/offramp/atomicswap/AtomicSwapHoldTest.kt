@@ -12,16 +12,20 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** A forward claim handed to the relayer with the deposit, for it to send as the claim's window opens. */
+/** A forward claim handed to the relayer once the maker's ready confirms, for it to send as its window opens. */
 class AtomicSwapHoldTest : AtomicSwapDriverFixtures() {
     @Test
-    fun theClaimIsHandedOverOnceTheDepositIsOutAndKeptAsPostedBeforeItGoes() =
+    fun theClaimIsHandedOverOnceTheReadyConfirmsAndKeptAsPostedBeforeItGoes() =
         runTest {
             val h = Harness()
             h.holdStatus = HttpStatusCode.OK
 
-            assertEquals(waiting(AtomicSwapWait.CLAIM_HELD), h.driver.advance(h.accepted()))
+            assertEquals(confirming(), h.driver.advance(h.accepted()))
             assertEquals(listOf(txId("deposit1")), h.zcash.submitted())
+            assertTrue(HOLD !in h.paths, "the maker may still cancel: the share stays with the wallet")
+
+            h.readyNow()
+            assertEquals(waiting(AtomicSwapWait.CLAIM_HELD), h.driver.advance(checkNotNull(h.store.record)))
             val posted = checkNotNull(h.keptAtHold.single())
             assertIs<SwapDeposit.Kept>(posted.deposit, "the deposit went out first")
             assertEquals(ClaimHold.POSTED, posted.claimHold)
@@ -44,6 +48,7 @@ class AtomicSwapHoldTest : AtomicSwapDriverFixtures() {
             val h = Harness()
             h.holdStatus = HttpStatusCode.OK
             val record = h.depositedRecord()
+            h.readyNow()
 
             h.at(h.chain.t0)
             assertEquals(waiting(AtomicSwapWait.CLAIM_HELD), h.driver.advance(record))
@@ -89,9 +94,12 @@ class AtomicSwapHoldTest : AtomicSwapDriverFixtures() {
                 h.holdStatus = status
                 h.holdCode = code
                 val record = h.depositedRecord()
+                h.readyNow()
 
+                val deepening = waiting(AtomicSwapWait.READY_DEEPENING)
+                assertEquals(deepening, h.driver.advance(record), "nothing is held, so nothing says so")
                 assertEquals(ClaimHold.DECLINED, h.store.record?.claimHold)
-                assertEquals(confirming(), h.driver.advance(record), "nothing is held, so nothing says so")
+                assertEquals(deepening, h.driver.advance(record))
                 assertEquals(1, h.paths.count { it == HOLD }, "declined, it isn't handed over again")
                 h.at(h.chain.t0)
                 assertEquals(AtomicSwapStep.Finished(AtomicSwapOutcome.Paid), h.driver.advance(record))
@@ -105,9 +113,10 @@ class AtomicSwapHoldTest : AtomicSwapDriverFixtures() {
             val h = Harness()
             h.holdStatus = HttpStatusCode.OK
             h.feeExpiresAt = NOW + FEE_VALIDITY
-            val record = h.accepted()
+            val record = h.depositedRecord()
             h.relayerFee = "30000"
             h.leastFee = 30_000
+            h.readyNow()
 
             assertEquals(waiting(AtomicSwapWait.CLAIM_HELD), h.driver.advance(record))
             assertEquals(listOf(Usdc6.ofMicros(20_000), Usdc6.ofMicros(30_000)), h.keys.signedFees)
@@ -123,12 +132,15 @@ class AtomicSwapHoldTest : AtomicSwapDriverFixtures() {
             val h = Harness()
             h.holdStatus = HttpStatusCode.ServiceUnavailable
             val record = h.depositedRecord()
+            h.readyNow()
+            assertEquals(waiting(AtomicSwapWait.READY_DEEPENING), h.driver.advance(record))
             assertEquals(ClaimHold.POSTED, h.store.record?.claimHold)
             val first = h.bodies.getValue(HOLD)
 
             h.unreachable = HOLD
             h.at(h.chain.t0)
-            assertEquals(confirming(), h.driver.advance(record), "it may be held: nothing says the user may leave")
+            val deepening = waiting(AtomicSwapWait.READY_DEEPENING)
+            assertEquals(deepening, h.driver.advance(record), "it may be held: nothing says the user may leave")
             assertTrue("/v1/claim" !in h.paths, "nor does the app claim in the relayer's minute")
             assertEquals(ClaimHold.POSTED, h.store.record?.claimHold)
 
@@ -147,15 +159,14 @@ class AtomicSwapHoldTest : AtomicSwapDriverFixtures() {
     fun aClaimTheAppPostedItselfIsNeverHandedOverAfter() =
         runTest {
             val h = Harness()
-            h.unreachable = HOLD
             val record = h.depositedRecord()
-            h.unreachable = null
             h.holdStatus = HttpStatusCode.OK
             // As a build from before hand-overs kept a claim it posted.
             h.store.record = h.store.record?.copy(claimHold = null, claimPostedAt = NOW)
+            h.readyNow()
 
-            assertEquals(confirming(), h.driver.advance(record))
-            assertEquals(1, h.paths.count { it == HOLD })
+            assertEquals(waiting(AtomicSwapWait.READY_DEEPENING), h.driver.advance(record))
+            assertEquals(0, h.paths.count { it == HOLD })
             assertNull(h.store.record?.claimHold)
         }
 }

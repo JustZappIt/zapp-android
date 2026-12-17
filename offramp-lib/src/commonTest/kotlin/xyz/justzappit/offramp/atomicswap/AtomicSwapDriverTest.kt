@@ -496,11 +496,8 @@ class AtomicSwapDriverTest : AtomicSwapDriverFixtures() {
             val record = h.depositedRecord()
 
             assertEquals(confirming(), h.driver.advance(record))
-            // The claim was handed over with the deposit, and this relayer has no route for it: nothing more is asked.
-            assertEquals(
-                listOf("/v1/info", "/v1/quote", "/v1/terms", "/v1/quote/$QUOTE_ID/accept", "/v1/terms", HOLD),
-                h.paths,
-            )
+            // The swap is open, so the claim stays with the wallet: nothing more is asked.
+            assertEquals(listOf("/v1/info", "/v1/quote", "/v1/terms", "/v1/quote/$QUOTE_ID/accept"), h.paths)
         }
 
     @Test

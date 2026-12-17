@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import xyz.justzappit.evm.types.Address
 import xyz.justzappit.evm.types.ChainId
+import xyz.justzappit.offramp.p2p.Usdc6
 
 /** A ZecSwap deployment, kept with each reverse swap's record; what's at its default isn't written. */
 @Serializable
@@ -33,13 +34,38 @@ data class SwapDeployment(
     val zcashNetwork: SwapZcashNetwork = SwapZcashNetwork.TESTNET,
     /** Confirmations the maker waits for before it counts a deposit; a sweep home waits as long before it's done. */
     val zcashConfirmations: Int = DEFAULT_ZCASH_CONFIRMATIONS,
-    /** Where the maker's accepts get their Privacy Pass tokens; none pinned refuses a maker that asks for one. */
+    /** The issuer of the makers' retired tokens, kept only so that records written while they were taken still read. */
     val tokenIssuer: SwapTokenIssuer? = null,
     /**
      * The windows [contract] must answer before any swap of it is read; none for a lock contract, whose swaps this
      * build keeps as history and never drives. Records kept before the windows contract have none.
      */
     val windows: SwapWindows? = null,
+)
+
+/**
+ * What the makers convert in one swap either way, on both networks: a quote for more or less is refused (zecSwap's
+ * docs, "Swap size limits"). The makers report them only in a refusal's words, so they're pinned here.
+ */
+val SWAP_SIZES: ClosedRange<Usdc6> = Usdc6.ofMicros(MIN_SWAP_MICROS)..Usdc6.ofMicros(MAX_SWAP_MICROS)
+
+private const val MIN_SWAP_MICROS = 5_000_000L
+private const val MAX_SWAP_MICROS = 50_000_000L
+
+/** Throws unless [amount] is one of these sizes, before a quote spends an index on it. */
+internal fun ClosedRange<Usdc6>.requireSize(amount: Usdc6) {
+    if (amount !in this) {
+        throw AtomicSwapBlockedException(AtomicSwapBlock.AMOUNT_OUT_OF_RANGE, "$amount is outside the makers' sizes")
+    }
+}
+
+/** A retired token issuer, as reverse swap records kept before tokens were retired name it. */
+@Serializable
+data class SwapTokenIssuer(
+    val url: Url,
+    val name: String,
+    val tokenKey: String,
+    val returnKey: String,
 )
 
 /** A lock contract users swapped on before the windows contract: its swaps show as history, and nothing drives them. */

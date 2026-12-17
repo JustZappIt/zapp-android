@@ -57,6 +57,15 @@ class AtomicSwapStoreImpl(
             state.nextIndex
         }
 
+    override suspend fun takeIndexFrom(least: Int): Int =
+        lock.withLock {
+            val state = state()
+            val index = maxOf(state.nextIndex, least)
+            check(index in 0 until Int.MAX_VALUE)
+            store.set(state.copy(nextIndex = index + 1))
+            index
+        }
+
     override suspend fun active(): AtomicSwapRecord? = store.get()?.active
 
     override suspend fun underWay(): AtomicSwapRecord? =

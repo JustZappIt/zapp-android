@@ -24,6 +24,9 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Seconds before a quote's expiry that it stops being offered: the driver won't accept one about to run out. */
 internal const val QUOTE_EXPIRY_MARGIN_SECONDS = 20L
 
+/** The least a quote must be offered for when it comes, as Veylor's: one offered for less is refused there. */
+internal const val LEAST_REVIEW_SECONDS = 30L
+
 /** How long typing pauses before its amount is quoted. */
 internal val TYPING_DEBOUNCE = 700.milliseconds
 
